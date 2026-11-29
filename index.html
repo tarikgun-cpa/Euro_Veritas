@@ -338,7 +338,7 @@
 
         // ---------------- RESMİ YAZIŞMALAR (DOPIS) İŞLEMLERİ ----------------
 
-  // Banka, Cari ve Fatura Seçeneklerini Dolduran Yardımcı Fonksiyon
+  // Banka, Cari, Personel ve Fatura Seçeneklerini Dolduran Yardımcı Fonksiyon
   window.yazismaSelectDoldur = function() {
       const bSelect = document.getElementById('y_bankaId');
       if (bSelect) {
@@ -356,6 +356,19 @@
           cariListesi.forEach(c => {
               let bnkInfo = c.bankaAdi ? ` - ${c.bankaAdi}` : '';
               cSelect.innerHTML += `<option value="${c.id}">${c.unvan}${bnkInfo}</option>`;
+          });
+      }
+
+      // Sadece Çalışan ve Ortakları Listeleyen Seçim Kutusu
+      const pSelect = document.getElementById('y_personelId');
+      if (pSelect) {
+          pSelect.innerHTML = '<option value="">-- Çalışan & Ortaklardan Seçin --</option>';
+          cariListesi.forEach(c => {
+              if (c.grup === 'Calisan' || c.grup === 'Ortak') {
+                  let unvanRol = c.grup === 'Ortak' ? 'Ortak / Direktör' : 'Çalışan';
+                  let maasBilgi = c.netMaas ? ` | Net: ${c.netMaas} €` : '';
+                  pSelect.innerHTML += `<option value="${c.id}">${c.unvan} (${unvanRol}${maasBilgi})</option>`;
+              }
           });
       }
 
@@ -378,12 +391,11 @@
       document.getElementById('y_tarih').value = new Date().toISOString().split('T')[0];
 
       const bugun = new Date();
-      const buAyStr = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, '0')}`;
-      // Karadağ'da SGK/Bağ-Kur (Doprinosi) bir önceki ay için ayın 15'ine kadar ödenir
+      // Karadağ'da maaş ve SGK ödemeleri genellikle bir önceki ayın hakedişi için takip eden ayda yapılır
       const gecenAyDate = new Date(bugun.getFullYear(), bugun.getMonth() - 1, 1);
       const gecenAyStr = `${gecenAyDate.getFullYear()}-${String(gecenAyDate.getMonth() + 1).padStart(2, '0')}`;
 
-      document.getElementById('y_maasDonem').value = buAyStr;
+      if (document.getElementById('y_maasDonem')) document.getElementById('y_maasDonem').value = gecenAyStr;
       if (document.getElementById('y_sgkDonem')) document.getElementById('y_sgkDonem').value = gecenAyStr;
       if (document.getElementById('y_vergiDonem')) document.getElementById('y_vergiDonem').value = gecenAyStr;
 
@@ -405,6 +417,393 @@
 
       window.yazismaSelectDoldur();
       window.yazismaAlanlariGuncelle();
+
+      new bootstrap.Modal(document.getElementById('yeniYazismaModal')).show();
+  };
+
+  // Seçilen Şablona Göre Dinamik Parametre Kutularını Göster / Gizle
+  window.yazismaAlanlariGuncelle = function() {
+      const sablon = document.getElementById('y_sablon').value;
+
+      const faturaAlani = document.getElementById('y_fatura_alani');
+      const personelMaasAlani = document.getElementById('y_personel_maas_alani');
+      const sgkAlani = document.getElementById('y_sgk_alani');
+      const vergiAlani = document.getElementById('y_vergi_alani');
+      const cariDiv = document.getElementById('y_cari_div');
+
+      if (faturaAlani) faturaAlani.style.display = (sablon === 'LoroDoznaka') ? 'flex' : 'none';
+      if (personelMaasAlani) personelMaasAlani.style.display = (sablon === 'MaasOdeme') ? 'flex' : 'none';
+      if (sgkAlani) sgkAlani.style.display = (sablon === 'SGK_Doprinosi') ? 'flex' : 'none';
+      if (vergiAlani) vergiAlani.style.display = (sablon === 'Vergi') ? 'flex' : 'none';
+      
+      // Maaş, SGK veya Vergi seçildiğinde genel cari kutusunu gizle (kafa karışıklığını önlemek için)
+      if (cariDiv) {
+          cariDiv.style.display = (sablon === 'SGK_Doprinosi' || sablon === 'Vergi' || sablon === 'MaasOdeme') ? 'none' : 'block';
+      }
+
+      // Varsayılan EUR banka hesabımızı otomatik öner
+      const bSelect = document.getElementById('y_bankaId');
+      if (bSelect && !bSelect.value) {
+          const eurBanka = bankaListesi.find(b => b.tur !== 'Kasa' && (b.paraBirimi || 'EUR') === 'EUR') || bankaListesi.find(b => b.tur !== 'Kasa');
+          if (eurBanka) bSelect.value = eurBanka.id;
+      }
+
+      // Maaş Şablonu seçildiğinde tek çalışan varsa otomatik seç ve maaşını doldur
+      if (sablon === 'MaasOdeme') {
+          const pSelect = document.getElementById('y_personelId');
+          const calisanlar = cariListesi.filter(c => c.grup === 'Calisan' || c.grup === 'Ortak');
+          if (pSelect && !pSelect.value && calisanlar.length === 1) {
+              pSelect.value = calisanlar[0].id;
+          }
+          window.yazismaPersonelSecildi();
+      }
+
+      if (sablon === 'SGK_Doprinosi') {
+          const tutarInput = document.getElementById('y_tutar');
+          if (tutarInput && (!tutarInput.value || parseFloat(tutarInput.value) === 0)) {
+              const ortakCari = cariListesi.find(c => (c.grup === 'Ortak' || c.grup === 'Calisan') && c.doprinosi > 0);
+              if (ortakCari) tutarInput.value = ortakCari.doprinosi;
+          }
+      }
+  };
+
+  // Maaş Ödenecek Çalışan veya Dönem Seçildiğinde Net Maaşı (veya Kıst Maaşı) Otomatik Hesapla
+  window.yazismaPersonelSecildi = function() {
+      const personelId = document.getElementById('y_personelId')?.value;
+      const donemStr = document.getElementById('y_maasDonem')?.value;
+      if (!personelId) return;
+
+      const personel = cariListesi.find(c => c.id === personelId);
+      if (!personel) return;
+
+      document.getElementById('y_cariId').value = personel.id;
+
+      // Sistemdeki bordro/kıst maaş motorunu kullanarak o dönemin net maaşını bul
+      if (typeof window.getKistMaas === 'function' && donemStr) {
+          const maasBilgi = window.getKistMaas(personel, donemStr);
+          if (maasBilgi && maasBilgi.netMaas > 0) {
+              document.getElementById('y_tutar').value = maasBilgi.netMaas.toFixed(2);
+          } else if (personel.netMaas > 0) {
+              document.getElementById('y_tutar').value = personel.netMaas;
+          }
+      } else if (personel.netMaas > 0) {
+          document.getElementById('y_tutar').value = personel.netMaas;
+      }
+  };
+
+  // Ödemesi Gelen Fatura Seçildiğinde Cari, Tutar, Banka ve Hizmet Türünü Otomatik Doldur
+  window.yazismaFaturaSecildi = function() {
+      const faturaId = document.getElementById('y_faturaId')?.value;
+      if (!faturaId) return;
+
+      const f = faturaListesi.find(x => x.id === faturaId);
+      if (!f) return;
+
+      if (f.cariId) document.getElementById('y_cariId').value = f.cariId;
+      document.getElementById('y_tutar').value = f.toplamTutar || f.tutar || 0;
+
+      const hizmetSelect = document.getElementById('y_hizmetTuru');
+      if (hizmetSelect) {
+          const metinKontrol = `${f.aciklama || ''} ${f.kategori || ''}`.toLowerCase();
+          if (metinKontrol.includes('muhasebe') || metinKontrol.includes('finans') || metinKontrol.includes('vergi') || metinKontrol.includes('accounting') || metinKontrol.includes('tax') || metinKontrol.includes('finance') || metinKontrol.includes('savjetovanje')) {
+              hizmetSelect.value = 'FinansMuhasebe';
+          } else if (metinKontrol.includes('yazılım') || metinKontrol.includes('yazilim') || metinKontrol.includes('software') || metinKontrol.includes('it')) {
+              hizmetSelect.value = 'YazilimIT';
+          } else if (metinKontrol.includes('danışmanlık') || metinKontrol.includes('danismanlik') || metinKontrol.includes('consult')) {
+              hizmetSelect.value = 'GenelDanismanlik';
+          } else {
+              hizmetSelect.value = 'Transport';
+          }
+      }
+
+      const bSelect = document.getElementById('y_bankaId');
+      if (bSelect && !bSelect.value) {
+          const hedefBirim = f.paraBirimi || 'EUR';
+          const uygunBanka = bankaListesi.find(b => b.tur !== 'Kasa' && (b.paraBirimi || 'EUR') === hedefBirim) || bankaListesi.find(b => b.tur !== 'Kasa');
+          if (uygunBanka) bSelect.value = uygunBanka.id;
+      }
+  };
+
+  // Karadağ Resmi Yazışma Formatlarına Uygun Hazır Şablonlar
+  window.yazismaSablonSec = function() {
+      const sablon = document.getElementById('y_sablon').value;
+      const bankaId = document.getElementById('y_bankaId').value;
+      const cariId = document.getElementById('y_cariId').value;
+      const personelId = document.getElementById('y_personelId')?.value || '';
+      const faturaId = document.getElementById('y_faturaId')?.value || '';
+      const tutarVal = parseFloat(document.getElementById('y_tutar').value) || 0;
+      const tutarStr = tutarVal > 0 ? tutarVal.toLocaleString('en-US', {minimumFractionDigits: 2}) : '[TUTAR]';
+      const tutarStrDe = tutarVal > 0 ? tutarVal.toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '[TUTAR]';
+
+      const maasDonemVal = document.getElementById('y_maasDonem')?.value || '';
+
+      const v = kunyeVerisi;
+      const banka = bankaListesi.find(b => b.id === bankaId);
+      const cari = cariListesi.find(c => c.id === cariId) || { unvan: '[ALICI FİRMA/İSİM]', bankaAdi: '[ALICI BANKA]', iban: '[ALICI IBAN]', vergiNo: '[ALICI PIB]', ulke: '' };
+      const personel = cariListesi.find(c => c.id === personelId);
+      const fatura = faturaListesi.find(f => f.id === faturaId);
+
+      let bankaKurumAdi = 'HIPOTEKARNA BANKA AD PODGORICA';
+      let gonderenYerelHesap = v.yerelHesap || '520-57627-48';
+      let gonderenIban = v.iban || 'ME25520042000002301240';
+
+      if (banka) {
+          gonderenYerelHesap = banka.yerelHesap || v.yerelHesap || '520-57627-48';
+          gonderenIban = banka.iban || v.iban || 'ME25520042000002301240';
+          if (banka.bankaAdi && banka.hesapAdi) {
+              bankaKurumAdi = `${banka.bankaAdi.toUpperCase()} - ${banka.hesapAdi.toUpperCase()}`;
+          } else if (banka.bankaAdi) {
+              bankaKurumAdi = banka.bankaAdi.toUpperCase();
+          } else if (banka.hesapAdi) {
+              bankaKurumAdi = banka.hesapAdi.toUpperCase();
+          }
+      }
+
+      let aliciUnvan = cari.unvan || '[ALICI FİRMA/İSİM]';
+      let aliciBanka = cari.bankaAdi || '[ALICI BANKA]';
+      let aliciIban = cari.iban || '[ALICI IBAN/ACCOUNT]';
+      let aliciPib = cari.vergiNo || '[ALICI PIB]';
+
+      let direktorTemiz = (v.direktor || 'TARIK GUN').split('(')[0].trim().toUpperCase();
+      let sirketUnvan = (v.tamUnvan || 'EURO VERITAS COLSUNTING D.O.O.').toUpperCase();
+      let pibNo = v.pib || '03791971';
+
+      let kurum = '';
+      let konu = '';
+      let metin = '';
+
+      if (sablon === 'LoroDoznaka') {
+          let faturaNo = fatura ? fatura.faturaNo : '[FATURA NO]';
+          let paraBirimi = (fatura && fatura.paraBirimi) ? fatura.paraBirimi : (banka ? banka.paraBirimi : 'EUR');
+          let gonderenFirma = fatura ? fatura.cariUnvan : (cariId ? aliciUnvan : '[GÖNDEREN FİRMA]');
+          let hizmetTuru = document.getElementById('y_hizmetTuru')?.value || 'Transport';
+          
+          let ulkeStr = 'Turske';
+          if (cari && cari.ulke) {
+              const u = cari.ulke.trim().toLowerCase();
+              if (u === 'turkey' || u === 'türkiye' || u === 'turkiye' || u === 'turska') ulkeStr = 'Turske';
+              else ulkeStr = cari.ulke;
+          }
+
+          let osnovPrilivaMetni = '- Osnov priliva: Provizija za posredovanje u međunarodnom transportu / Ostale poslovne i transportne usluge (Šifra osnova: 215 ili 310).';
+          if (hizmetTuru === 'FinansMuhasebe') {
+              osnovPrilivaMetni = '- Osnov priliva: Usluge finansijskog, računovodstvenog i poreskog savjetovanja (Šifra osnova: 305).';
+          } else if (hizmetTuru === 'GenelDanismanlik') {
+              osnovPrilivaMetni = '- Osnov priliva: Usluge poslovnog i menadžment savjetovanja / Ostale poslovne usluge (Šifra osnova: 310).';
+          } else if (hizmetTuru === 'YazilimIT') {
+              osnovPrilivaMetni = '- Osnov priliva: Računarske, softverske i informacione usluge (Šifra osnova: 282).';
+          }
+
+          kurum = banka && banka.bankaAdi ? `${banka.bankaAdi.toUpperCase()} - Međunarodni platni promet` : 'HIPOTEKARNA BANKA AD PODGORICA - Međunarodni platni promet';
+          konu = `Obavještenje o deviznom prilivu / Loro doznaka (Faktura br. #${faturaNo})`;
+          metin = `Poštovani,\n\nU prilogu Vam dostavljamo fiskalizovanu fakturu br. #${faturaNo} (iznos: ${tutarStrDe} ${paraBirimi}) za prispjeli priliv od komitenta ${gonderenFirma} iz ${ulkeStr}.\n\n${osnovPrilivaMetni}\n- Molimo Vas da sredstva rasporedite na naš račun u ${paraBirimi}: ${gonderenYerelHesap} (IBAN: ${gonderenIban}).\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
+      }
+      else if (sablon === 'MaasOdeme') {
+          let donemFormatted = '[AA/YYYY]';
+          if (maasDonemVal) {
+              const [mYil, mAy] = maasDonemVal.split('-');
+              donemFormatted = `${mAy}/${mYil}`;
+          }
+
+          const pAdSoyad = personel ? personel.unvan : '[ÇALIŞAN AD SOYAD]';
+          const pKimlikNo = (personel && personel.vergiNo) ? personel.vergiNo : '[JMBG / PASAPORT NO]';
+          const pBanka = (personel && personel.bankaAdi) ? personel.bankaAdi : (banka?.bankaAdi || 'Hipotekarna Banka AD Podgorica');
+          const pHesapNo = (personel && personel.iban) ? personel.iban : '[ÇALIŞAN BANKA HESAP NO / IBAN]';
+          const pBirim = (personel && personel.paraBirimi) ? personel.paraBirimi : 'EUR';
+          const pPozisyon = (personel && personel.grup === 'Ortak') ? 'Izvršni direktor / Osnivač' : 'Zaposleni';
+
+          kurum = bankaKurumAdi;
+          konu = `Nalog za prenos novčanih sredstava - Isplata neto zarade (${donemFormatted})`;
+          metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava na ime isplate redovne neto zarade za obračunski period ${donemFormatted}. godine:\n\nPrimalac (Zaposleni): ${pAdSoyad} (${pPozisyon})\nJMBG / Broj pasoša: ${pKimlikNo}\nBanka primaoca: ${pBanka}\nBroj računa / IBAN primaoca: ${pHesapNo}\nNeto iznos za isplatu: ${tutarStrDe} ${pBirim}\nŠifra plaćanja: 240 (Zarade i druga primanja zaposlenih)\nPoziv na broj: ${pibNo}\nSvrha doznake: Isplata neto zarade za ${donemFormatted}. godine\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
+      }
+      else if (sablon === 'SGK_Doprinosi') {
+          const sgkDonemVal = document.getElementById('y_sgkDonem')?.value || '';
+          let donemFormatted = '[AA/YYYY]';
+          if (sgkDonemVal) {
+              const [sYil, sAy] = sgkDonemVal.split('-');
+              donemFormatted = `${sAy}/${sYil}`;
+          }
+          const sgkKisi = document.getElementById('y_sgkKisi')?.value || direktorTemiz;
+          const sgkJmbg = document.getElementById('y_sgkJmbg')?.value || '[JMBG / KİMLİK NO]';
+          const sgkHesapNo = document.getElementById('y_sgkHesapNo')?.value || '[RAČUN ZA UPLATU DOPRINOSA]';
+
+          kurum = bankaKurumAdi;
+          konu = `Nalog za prenos - Doprinosi za obavezno socijalno osiguranje (${donemFormatted})`;
+          metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava na ime obaveznih doprinosa za socijalno osiguranje (PIO, zdravstveno i osiguranje od nezaposlenosti) za osnivača / izvršnog direktora kompanije:\n\nPrimalac: Uprava prihoda Crne Gore (Jedinstveni račun poreza i doprinosa)\nBroj računa za uplatu: ${sgkHesapNo}\nIznos za uplatu: ${tutarStrDe} EUR\nObračunski period: ${donemFormatted}. godine\nOsiguranik (Direktor / Osnivač): ${sgkKisi}\nJMBG / Evidencioni broj osiguranika: ${sgkJmbg}\nPoziv na broj (PIB firme): ${pibNo}\nŠifra plaćanja: 253 (Uplata doprinosa za obavezno socijalno osiguranje)\nSvrha uplate: Doprinosi za socijalno osiguranje za ${donemFormatted}. god. - PIB ${pibNo}\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
+      }
+      else if (sablon === 'Vergi') {
+          const vergiTuru = document.getElementById('y_vergiTuru')?.value || 'PDV (Porez na dodatu vrijednost)';
+          const vergiTuruKisa = vergiTuru.split('(')[0].trim();
+          const vergiDonemVal = document.getElementById('y_vergiDonem')?.value || '';
+          let donemFormatted = '[AA/YYYY]';
+          if (vergiDonemVal) {
+              const [vYil, vAy] = vergiDonemVal.split('-');
+              donemFormatted = `${vAy}/${vYil}`;
+          }
+          const vergiHesapNo = document.getElementById('y_vergiHesapNo')?.value || '[RAČUN ZA UPLATU POREZA]';
+
+          kurum = bankaKurumAdi;
+          konu = `Nalog za prenos - Uplata poreza: ${vergiTuruKisa} (${donemFormatted})`;
+          metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava za uplatu poreskih obaveza kompanije:\n\nPrimalac: Uprava prihoda Crne Gore\nVrsta poreza: ${vergiTuru}\nBroj računa za uplatu: ${vergiHesapNo}\nIznos za uplatu: ${tutarStrDe} EUR\nObračunski period: ${donemFormatted}. godine\nPoziv na broj (PIB firme): ${pibNo}\nŠifra plaćanja: 253 (Uplata javnih prihoda / poreza)\nSvrha uplate: Uplata ${vergiTuruKisa} za ${donemFormatted}. god. - PIB ${pibNo}\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
+      }
+      else if (sablon === 'EFT') {
+          kurum = bankaKurumAdi;
+          konu = 'Nalog za prenos novčanih sredstava (EFT / Doznaka)';
+          metin = `Poštovani,\n\nMolimo vas da sa našeg žiro računa broj: ${gonderenYerelHesap}\nizvršite prenos novčanih sredstava u iznosu od ${tutarStr} EUR na žiro račun primaoca:\n\nPrimalac: ${aliciUnvan}\nBanka primaoca: ${aliciBanka}\nŽiro račun primaoca: ${aliciIban}\nPIB primaoca: ${aliciPib}\nSvrha doznake: [ÖDEME AÇIKLAMASI / FATURA NO]\n\nUnaprijed zahvalni na saradnji.`;
+      } 
+      else if (sablon === 'ParaCekme') {
+          kurum = bankaKurumAdi;
+          konu = 'Zahtjev za isplatu gotovine sa računa';
+          metin = `Poštovani,\n\nOvim nalogom ovlašćujemo izvršnog direktora kompanije, ${(v.direktor || '[DİREKTÖR İSMİ]').split('(')[0].trim()}, da podigne gotovinu sa našeg žiro računa broj: ${gonderenYerelHesap}.\n\nIznos za podizanje: ${tutarStr} EUR\nSvrha podizanja gotovine: Materijalni troškovi / službeni put.\n\nMolimo da pripremite navedeni iznos.`;
+      } 
+      else if (sablon === 'BankaDopis') {
+          kurum = bankaKurumAdi;
+          konu = 'Zahtjev za izdavanje bankarske potvrde / izvoda';
+          metin = `Poštovani,\n\nMolimo vas da nam za potrebe poslovanja naše kompanije izdate zvaničnu bankarsku potvrdu o stanju i prometu na našem žiro računu broj: ${gonderenYerelHesap} za period od [BAŞLANGIÇ] do [BİTİŞ].\n\nPotvrdu možete dostaviti putem e-maila ili preuzeti lično u vašoj filijali.`;
+      } 
+      else if (sablon === 'DevletDopis') {
+          kurum = 'Uprava prihoda i carina / Centralni registar privrednih subjekata (CRPS)';
+          konu = 'Zahtjev za izdavanje potvrde o izmirenim poreskim obavezama';
+          metin = `Poštovani,\n\nObraćamo vam se sa zahtjevom za izdavanje Potvrde o izmirenim poreskim obavezama za našu kompaniju "${v.tamUnvan || 'Euro Veritas Doo'}", PIB: ${pibNo}.\n\nNavedena potvrda nam je potrebna radi [KULLANIM AMACI: Npr. produženja dozvole za boravak i rad / učešća na tenderu].\n\nPriložili dokaz o uplati administrativne takse.`;
+      }
+
+      if (kurum) document.getElementById('y_kurum').value = kurum;
+      if (konu) document.getElementById('y_konu').value = konu;
+      if (metin) document.getElementById('y_metin').value = metin;
+  };
+
+  window.yazismaKaydet = async function() {
+      const id = document.getElementById('y_id').value;
+      const tarih = document.getElementById('y_tarih').value;
+      const kurum = document.getElementById('y_kurum').value;
+      const konu = document.getElementById('y_konu').value;
+      const metin = document.getElementById('y_metin').value;
+      const sablon = document.getElementById('y_sablon').value;
+
+      const bankaId = document.getElementById('y_bankaId').value || '';
+      const cariId = document.getElementById('y_cariId').value || '';
+      const personelId = document.getElementById('y_personelId')?.value || '';
+      const faturaId = document.getElementById('y_faturaId')?.value || '';
+      const hizmetTuru = document.getElementById('y_hizmetTuru')?.value || 'Transport';
+      const tutar = parseFloat(document.getElementById('y_tutar').value) || 0;
+      const maasDonem = document.getElementById('y_maasDonem')?.value || '';
+
+      const sgkDonem = document.getElementById('y_sgkDonem')?.value || '';
+      const sgkKisi = document.getElementById('y_sgkKisi')?.value || '';
+      const sgkJmbg = document.getElementById('y_sgkJmbg')?.value || '';
+      const sgkHesapNo = document.getElementById('y_sgkHesapNo')?.value || '';
+
+      const vergiTuru = document.getElementById('y_vergiTuru')?.value || '';
+      const vergiDonem = document.getElementById('y_vergiDonem')?.value || '';
+      const vergiHesapNo = document.getElementById('y_vergiHesapNo')?.value || '';
+
+      if (!tarih || !kurum || !konu || !metin) {
+          alert("Lütfen tüm zorunlu alanları doldurun.");
+          return;
+      }
+
+      if (sgkJmbg) localStorage.setItem('ev_sgk_jmbg', sgkJmbg);
+      if (sgkHesapNo) localStorage.setItem('ev_sgk_hesap', sgkHesapNo);
+      if (vergiHesapNo) localStorage.setItem('ev_vergi_hesap', vergiHesapNo);
+
+      const data = {
+          tarih: tarih,
+          kurum: kurum,
+          konu: konu,
+          metin: metin,
+          sablon: sablon,
+          bankaId: bankaId,
+          cariId: cariId,
+          personelId: personelId,
+          faturaId: faturaId,
+          hizmetTuru: hizmetTuru,
+          tutar: tutar,
+          maasDonem: maasDonem,
+          sgkDonem: sgkDonem,
+          sgkKisi: sgkKisi,
+          sgkJmbg: sgkJmbg,
+          sgkHesapNo: sgkHesapNo,
+          vergiTuru: vergiTuru,
+          vergiDonem: vergiDonem,
+          vergiHesapNo: vergiHesapNo,
+          olusturmaTarihi: serverTimestamp()
+      };
+
+      try {
+          if (id) {
+              await updateDoc(doc(db, "yazismalar", id), data);
+          } else {
+              await addDoc(collection(db, "yazismalar"), data);
+          }
+          bootstrap.Modal.getInstance(document.getElementById('yeniYazismaModal')).hide();
+          alert("Resmi yazışma başarıyla kaydedildi.");
+      } catch (e) { alert("Hata: " + e.message); }
+  };
+
+  window.yazismalariCiz = function() {
+      const tbody = document.getElementById('yazismaTabloGovdesi');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (yazismaListesi.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Henüz kayıtlı resmi yazışma bulunmuyor.</td></tr>';
+          return;
+      }
+
+      yazismaListesi.forEach(y => {
+          tbody.innerHTML += `
+              <tr>
+                  <td><strong>${y.tarih}</strong></td>
+                  <td><span class="fw-bold text-dark">${y.kurum}</span></td>
+                  <td>${y.konu}</td>
+                  <td><span class="badge bg-light text-dark border">${y.sablon || 'Serbest'}</span></td>
+                  <td class="text-end">
+                      <button class="btn btn-sm btn-outline-primary py-0 me-1" onclick="yazismaGoster('${y.id}')"><i class="fas fa-print me-1"></i> Görüntüle / Yazdır</button>
+                      <button class="btn btn-sm btn-outline-secondary py-0 me-1" onclick="yazismaDuzenleAc('${y.id}')"><i class="fas fa-edit"></i></button>
+                      <button class="btn btn-sm btn-outline-danger py-0" onclick="yazismaSil('${y.id}')"><i class="fas fa-trash"></i></button>
+                  </td>
+              </tr>
+          `;
+      });
+  };
+
+  // Düzenleme / Değiştir İşleminde Tüm Kayıtlı Parametreleri Yükleme
+  window.yazismaDuzenleAc = function(id) {
+      const y = yazismaListesi.find(x => x.id === id);
+      if(!y) return;
+
+      document.getElementById('yeniYazismaForm').reset();
+      window.yazismaSelectDoldur();
+
+      document.getElementById('y_id').value = y.id;
+      document.getElementById('y_tarih').value = y.tarih || new Date().toISOString().split('T')[0];
+      // Eski kayıtlarda EFT + isMaas işaretliyse otomatik yeni MaasOdeme şablonuna yönlendir
+      document.getElementById('y_sablon').value = (y.sablon === 'EFT' && y.isMaas) ? 'MaasOdeme' : (y.sablon || 'Serbest');
+      document.getElementById('y_bankaId').value = y.bankaId || '';
+      document.getElementById('y_cariId').value = y.cariId || '';
+      if (document.getElementById('y_personelId')) document.getElementById('y_personelId').value = y.personelId || y.cariId || '';
+      if (document.getElementById('y_faturaId')) document.getElementById('y_faturaId').value = y.faturaId || '';
+      if (document.getElementById('y_hizmetTuru')) document.getElementById('y_hizmetTuru').value = y.hizmetTuru || 'Transport';
+      document.getElementById('y_tutar').value = y.tutar || '';
+
+      const bugun = new Date();
+      const buAyStr = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, '0')}`;
+      if (document.getElementById('y_maasDonem')) document.getElementById('y_maasDonem').value = y.maasDonem || buAyStr;
+
+      if (document.getElementById('y_sgkDonem')) document.getElementById('y_sgkDonem').value = y.sgkDonem || buAyStr;
+      if (document.getElementById('y_sgkKisi')) document.getElementById('y_sgkKisi').value = y.sgkKisi || '';
+      if (document.getElementById('y_sgkJmbg')) document.getElementById('y_sgkJmbg').value = y.sgkJmbg || '';
+      if (document.getElementById('y_sgkHesapNo')) document.getElementById('y_sgkHesapNo').value = y.sgkHesapNo || '';
+
+      if (document.getElementById('y_vergiTuru')) document.getElementById('y_vergiTuru').value = y.vergiTuru || 'PDV (Porez na dodatu vrijednost)';
+      if (document.getElementById('y_vergiDonem')) document.getElementById('y_vergiDonem').value = y.vergiDonem || buAyStr;
+      if (document.getElementById('y_vergiHesapNo')) document.getElementById('y_vergiHesapNo').value = y.vergiHesapNo || '';
+
+      window.yazismaAlanlariGuncelle();
+
+      document.getElementById('y_kurum').value = y.kurum || '';
+      document.getElementById('y_konu').value = y.konu || '';
+      document.getElementById('y_metin').value = y.metin || '';
 
       new bootstrap.Modal(document.getElementById('yeniYazismaModal')).show();
   };
@@ -5232,9 +5631,10 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                             <select class="form-select border-primary fw-medium" id="y_sablon" onchange="yazismaAlanlariGuncelle(); yazismaSablonSec();">
                                                 <option value="Serbest">-- Özel / Serbest Metin --</option>
                                                 <option value="LoroDoznaka">Obavještenje o prilivu / Loro doznaka (Gelen Döviz Beyanı)</option>
+                                                <option value="MaasOdeme">Isplata zarade / Maaş Ödeme Talimatı (Çalışan & Ortaklar)</option>
                                                 <option value="SGK_Doprinosi">Doprinosi / SGK - Bağ-Kur Ödeme Talimatı (Tek Ortak / Direktör)</option>
                                                 <option value="Vergi">Porezi / Vergi Ödeme Talimatı (PDV, Kurumlar, Stopaj)</option>
-                                                <option value="EFT">Nalog za prenos (Banka Havale/EFT Talimatı)</option>
+                                                <option value="EFT">Nalog za prenos (Genel Banka Havale/EFT Talimatı)</option>
                                                 <option value="ParaCekme">Isplaćivanje gotovine (Nakit Para Çekme Talimatı)</option>
                                                 <option value="BankaDopis">Opšti dopis banki (Bankaya Genel Dilekçe)</option>
                                                 <option value="DevletDopis">Zahtjev državnim organima (Devlet Dairesine Başvuru)</option>
@@ -5269,7 +5669,21 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                             </div>
                                         </div>
 
-                                        <!-- 2. SGK / BAĞ-KUR (DOPRINOSI) PARAMETRELERİ -->
+                                        <!-- 2. MAAŞ ÖDEMESİ (ISPLATA ZARADE) PERSONEL & DÖNEM SEÇİMİ -->
+                                        <div class="row g-2 mb-2 pb-2 border-bottom align-items-center" id="y_personel_maas_alani" style="display: none;">
+                                            <div class="col-md-8">
+                                                <label class="form-label text-info fw-bold small mb-1"><i class="fas fa-id-badge me-1"></i> Maaş Ödenecek Çalışan / Ortak Seçin *</label>
+                                                <select class="form-select form-select-sm border-info fw-medium" id="y_personelId" onchange="yazismaPersonelSecildi(); yazismaSablonSec();">
+                                                    <option value="">-- Çalışan & Ortaklardan Seçin --</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label text-info fw-bold small mb-1"><i class="fas fa-calendar-check me-1"></i> Maaş Dönemi (Ay/Yıl)</label>
+                                                <input type="month" class="form-control form-control-sm border-info" id="y_maasDonem" onchange="yazismaPersonelSecildi(); yazismaSablonSec()">
+                                            </div>
+                                        </div>
+
+                                        <!-- 3. SGK / BAĞ-KUR (DOPRINOSI) PARAMETRELERİ -->
                                         <div class="row g-2 mb-2 pb-2 border-bottom align-items-center" id="y_sgk_alani" style="display: none;">
                                             <div class="col-md-3">
                                                 <label class="form-label text-danger fw-bold small mb-1">Prim Dönemi (Ay/Yıl)</label>
@@ -5289,7 +5703,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                             </div>
                                         </div>
 
-                                        <!-- 3. VERGİ ÖDEMESİ (POREZI) PARAMETRELERİ -->
+                                        <!-- 4. VERGİ ÖDEMESİ (POREZI) PARAMETRELERİ -->
                                         <div class="row g-2 mb-2 pb-2 border-bottom align-items-center" id="y_vergi_alani" style="display: none;">
                                             <div class="col-md-5">
                                                 <label class="form-label text-warning text-dark fw-bold small mb-1">Vergi Türü (Vrsta poreza)</label>
@@ -5314,32 +5728,16 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                         <!-- ORTAK BANKA / CARİ / TUTAR SATIRI -->
                                         <div class="row g-2">
                                             <div class="col-md-5">
-                                                <label class="form-label text-muted small mb-1">Banka Hesabımız</label>
+                                                <label class="form-label text-muted small mb-1">Gönderen / Alıcı Banka Hesabımız</label>
                                                 <select class="form-select form-select-sm" id="y_bankaId" onchange="yazismaSablonSec()"></select>
                                             </div>
                                             <div class="col-md-4" id="y_cari_div">
                                                 <label class="form-label text-muted small mb-1">İlgili Cari (Alıcı / Gönderen)</label>
-                                                <select class="form-select form-select-sm" id="y_cariId" onchange="yazismaMaasTutarOtomatikDoldur(); yazismaSablonSec()"></select>
+                                                <select class="form-select form-select-sm" id="y_cariId" onchange="yazismaSablonSec()"></select>
                                             </div>
                                             <div class="col-md-3">
                                                 <label class="form-label text-muted small mb-1">İşlem Tutarı (€/$)</label>
-                                                <input type="number" class="form-control form-control-sm" id="y_tutar" step="0.01" placeholder="1000.00" onkeyup="yazismaSablonSec()" onchange="yazismaSablonSec()">
-                                            </div>
-                                        </div>
-
-                                        <!-- MAAŞ ÖDEMESİ SEÇENEĞİ (SADECE EFT SEÇİLİNCE GÖRÜNÜR) -->
-                                        <div class="row g-2 mt-2 pt-2 border-top align-items-center" id="y_maas_alani" style="display: none;">
-                                            <div class="col-md-5">
-                                                <div class="form-check form-switch pt-1">
-                                                    <input class="form-check-input" type="checkbox" id="y_isMaas" onchange="yazismaAlanlariGuncelle(); yazismaMaasTutarOtomatikDoldur(); yazismaSablonSec();">
-                                                    <label class="form-check-label small fw-bold text-dark" for="y_isMaas"><i class="fas fa-money-check-alt text-success me-1"></i> Maaş Ödemesi Talimatı</label>
-                                                </div>
-                                            </div>
-                                            <div class="col-md-7" id="y_maas_donem_div" style="display: none;">
-                                                <div class="d-flex align-items-center">
-                                                    <label class="form-label text-muted small me-2 mb-0 white-space-nowrap">Maaş Dönemi:</label>
-                                                    <input type="month" class="form-control form-control-sm" id="y_maasDonem" onchange="yazismaSablonSec()">
-                                                </div>
+                                                <input type="number" class="form-control form-control-sm fw-bold" id="y_tutar" step="0.01" placeholder="1000.00" onkeyup="yazismaSablonSec()" onchange="yazismaSablonSec()">
                                             </div>
                                         </div>
                                     </div>
