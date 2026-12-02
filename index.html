@@ -305,6 +305,7 @@
               snapshot.forEach((doc) => { gorevListesi.push({ id: doc.id, ...doc.data() }); });
               gorevListesi.sort((a,b) => new Date(a.sonTarih || '2099') - new Date(b.sonTarih || '2099'));
               if (document.getElementById('g-bekleyen')) { window.gorevleriCiz(); }
+              if (typeof window.dashboardCiz === 'function') { window.dashboardCiz(); }
           });
 
           // KÜNYE DİNLE
@@ -941,36 +942,54 @@ ${y.metin}
   window.dashboardCiz = function() {
     if(!document.getElementById('dash_kasa_listesi')) return;
     let seciliYil = document.getElementById('dash_yil_secici') ? document.getElementById('dash_yil_secici').value : new Date().getFullYear().toString();
+    let usdKur = parseFloat(document.getElementById('dash_usd_kur') ? document.getElementById('dash_usd_kur').value : 0.92) || 0.92;
 
-    // Banka ve Kasa
+    // 1. Banka ve Kasa (Taşma Korumalı + Toplam Likidite KPI)
     let bankalarHtml = '';
+    let toplamLikiditeEur = 0;
     bankaListesi.forEach(b => {
+        let bakiye = b.bakiye || 0;
         let sembol = b.paraBirimi === 'USD' ? '$' : '€';
-        bankalarHtml += `<div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
-            <span class="text-truncate text-secondary" style="font-size: 0.85rem;">${b.hesapAdi}</span>
-            <strong class="text-dark" style="font-size: 0.95rem;">${b.bakiye.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} <span class="text-muted fw-normal">${sembol}</span></strong></div>`;
+        toplamLikiditeEur += (b.paraBirimi === 'USD' ? bakiye * usdKur : bakiye);
+        bankalarHtml += `
+        <div class="d-flex justify-content-between align-items-center border-bottom border-light py-1.5 mb-1 gap-2">
+            <span class="text-truncate text-secondary" style="font-size: 0.8rem; min-width: 0; flex: 1;" title="${b.hesapAdi}">${b.hesapAdi}</span>
+            <strong class="text-dark text-nowrap" style="font-size: 0.85rem; flex-shrink: 0;">${bakiye.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} <span class="text-muted fw-normal">${sembol}</span></strong>
+        </div>`;
     });
 
-    // Cari Rozetler
+    // 2. Cari Alacak ve Borçlar (Taşma Korumalı + Toplam KPI)
     let alacakHtml = ''; let borcHtml = '';
+    let toplamAlacakEur = 0; let toplamBorcEur = 0;
     cariListesi.forEach(c => {
         let bakiye = c.bakiye || 0;
+        if (Math.abs(bakiye) < 0.01) return;
         let sembol = (c.paraBirimi === 'USD') ? '$' : '€';
-        let cariSatiri = `<div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom border-light">
-            <span class="text-truncate text-secondary" style="font-size: 0.85rem;" title="${c.unvan}">${c.unvan}</span>
-            <strong class="text-dark" style="font-size: 0.95rem;">${Math.abs(bakiye).toLocaleString('en-US', {minimumFractionDigits: 2})} <span class="text-muted fw-normal">${sembol}</span></strong></div>`;
-        if(bakiye > 0) alacakHtml += cariSatiri; else if(bakiye < 0) borcHtml += cariSatiri;
+        let tutarEur = (c.paraBirimi === 'USD') ? Math.abs(bakiye) * usdKur : Math.abs(bakiye);
+        
+        let cariSatiri = `
+        <div class="d-flex justify-content-between align-items-center py-1.5 mb-1 border-bottom border-light gap-2 cursor-pointer" onclick="cariEkstreAc('${c.id}')">
+            <span class="text-truncate text-secondary" style="font-size: 0.8rem; min-width: 0; flex: 1;" title="${c.unvan}">${c.unvan}</span>
+            <strong class="text-dark text-nowrap" style="font-size: 0.85rem; flex-shrink: 0;">${Math.abs(bakiye).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} <span class="text-muted fw-normal">${sembol}</span></strong>
+        </div>`;
+        
+        if(bakiye > 0) { alacakHtml += cariSatiri; toplamAlacakEur += tutarEur; }
+        else if(bakiye < 0) { borcHtml += cariSatiri; toplamBorcEur += tutarEur; }
     });
 
-    document.getElementById('dash_kasa_listesi').innerHTML = bankalarHtml || '<span class="text-muted small">Kayıtlı veri yok.</span>';
-    document.getElementById('dash_alacak_rozetler').innerHTML = alacakHtml || '<span class="text-muted small">Alacak bulunmuyor.</span>';
-    document.getElementById('dash_borc_rozetler').innerHTML = borcHtml || '<span class="text-muted small">Borç bulunmuyor.</span>';
+    if(document.getElementById('dash_toplam_likidite')) document.getElementById('dash_toplam_likidite').innerText = `${toplamLikiditeEur.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
+    if(document.getElementById('dash_toplam_alacak')) document.getElementById('dash_toplam_alacak').innerText = `${toplamAlacakEur.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
+    if(document.getElementById('dash_toplam_borc')) document.getElementById('dash_toplam_borc').innerText = `${toplamBorcEur.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
 
-    // Kâr/Zarar Hesaplama
+    document.getElementById('dash_kasa_listesi').innerHTML = bankalarHtml || '<span class="text-muted small">Kayıtlı hesap yok.</span>';
+    document.getElementById('dash_alacak_rozetler').innerHTML = alacakHtml || '<span class="text-muted small">Bekleyen alacak bulunmuyor.</span>';
+    document.getElementById('dash_borc_rozetler').innerHTML = borcHtml || '<span class="text-muted small">Bekleyen borç bulunmuyor.</span>';
+
+    // 3. Kâr/Zarar, Gelir Dağılımı ve Gider Dağılımı Hesaplama
     let aylar = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
     let aylikVeri = Array(12).fill(null).map(() => ({ gelir: 0, gider: 0 }));
     let giderDagilimi = {};
-    let usdKur = parseFloat(document.getElementById('dash_usd_kur') ? document.getElementById('dash_usd_kur').value : 0.92) || 0.92;
+    let gelirDagilimi = {};
 
     faturaListesi.forEach(f => {
         if(!f.tarih) return;
@@ -979,7 +998,11 @@ ${y.metin}
             let ayIndex = parseInt(m) - 1;
             let tutarEur = f.paraBirimi === 'USD' ? (f.toplamTutar * usdKur) : f.toplamTutar;
             
-            if(f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') aylikVeri[ayIndex].gelir += tutarEur;
+            if(f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') {
+                aylikVeri[ayIndex].gelir += tutarEur;
+                let gKat = f.kategori || (f.tur === 'Ihracat' ? 'Hizmet İhracatı' : 'Danışmanlık Geliri');
+                gelirDagilimi[gKat] = (gelirDagilimi[gKat] || 0) + tutarEur;
+            }
             else if(f.tur === 'Alim') {
                 aylikVeri[ayIndex].gider += tutarEur;
                 let kat = f.kategori || 'Genel Gider';
@@ -996,109 +1019,183 @@ ${y.metin}
             let net = veri.gelir - veri.gider;
             let renk = net > 0 ? 'text-success' : (net < 0 ? 'text-danger' : 'text-muted');
             kzHtml += `<tr>
-                <td class="text-muted fw-bold small">${aylar[index]}</td>
-                <td class="text-end text-success small">+${veri.gelir.toFixed(2)} €</td>
-                <td class="text-end text-danger small">-${veri.gider.toFixed(2)} €</td>
-                <td class="text-end fw-bold ${renk} small">${net > 0 ? '+' : ''}${net.toFixed(2)} €</td>
+                <td class="text-dark fw-semibold small ps-2">${aylar[index]}</td>
+                <td class="text-end text-success small text-nowrap">+${veri.gelir.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+                <td class="text-end text-danger small text-nowrap">-${veri.gider.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+                <td class="text-end fw-bold ${renk} small pe-2 text-nowrap">${net > 0 ? '+' : ''}${net.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
             </tr>`;
         }
     });
 
-    if(kzHtml === '') kzHtml = '<tr><td colspan="4" class="text-center text-muted small py-3">Bu yıla ait Euro cinsi fatura kaydı bulunamadı.</td></tr>';
+    if(kzHtml === '') kzHtml = '<tr><td colspan="4" class="text-center text-muted small py-3">Bu yıla ait fatura kaydı bulunamadı.</td></tr>';
     else {
         let genelNet = toplamGelir - toplamGider;
         let genelRenk = genelNet > 0 ? 'text-success' : (genelNet < 0 ? 'text-danger' : 'text-dark');
         kzHtml += `<tr class="table-light border-top border-2 border-dark">
-            <td class="fw-bold small">GENEL TOPLAM</td>
-            <td class="text-end text-success fw-bold small">+${toplamGelir.toFixed(2)} €</td>
-            <td class="text-end text-danger fw-bold small">-${toplamGider.toFixed(2)} €</td>
-            <td class="text-end fw-bold ${genelRenk} fs-6">${genelNet > 0 ? '+' : ''}${genelNet.toFixed(2)} €</td>
+            <td class="fw-bold small ps-2">YILLIK TOPLAM</td>
+            <td class="text-end text-success fw-bold small text-nowrap">+${toplamGelir.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+            <td class="text-end text-danger fw-bold small text-nowrap">-${toplamGider.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+            <td class="text-end fw-bold ${genelRenk} pe-2 text-nowrap" style="font-size:0.9rem;">${genelNet > 0 ? '+' : ''}${genelNet.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
         </tr>`;
     }
     document.getElementById('dash_kar_zarar').innerHTML = kzHtml;
 
-    // Temettü (Kâr Payı) Simülatörü Hesaplaması
+    // 4. Temettü (Kâr Payı) Simülatörü (2 Ondalık Basamak Düzeltmeli)
     let netKar = toplamGelir - toplamGider;
-    let temettuVergisi = netKar > 0 ? netKar * 0.15 : 0;
-    let cekilebilirNakit = netKar > 0 ? netKar - temettuVergisi : 0;
+    let kurumlarVergisi = netKar > 0 ? netKar * 0.09 : 0; // %9 Karadağ Kurumlar Vergisi (100K€ altı)
+    let dagitilabilirKar = netKar > 0 ? netKar - kurumlarVergisi : 0;
+    let temettuStopaji = dagitilabilirKar > 0 ? dagitilabilirKar * 0.15 : 0;
+    let cekilebilirNakit = dagitilabilirKar - temettuStopaji;
+    let karMarji = toplamGelir > 0 ? ((netKar / toplamGelir) * 100).toFixed(1) : '0.0';
 
     let temettuHtml = `
         <div class="mb-2">
-            <span class="text-muted small d-block mb-1">Cebinize Girecek Net Nakit</span>
-            <h4 class="mb-0 fw-bold text-success">${cekilebilirNakit.toLocaleString('en-US', {minimumFractionDigits: 2})} €</h4>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="text-muted" style="font-size: 0.72rem;">Net Çekilebilir Temettü</span>
+                <span class="badge ${netKar >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'} border" style="font-size: 0.65rem;">Marj: %${karMarji}</span>
+            </div>
+            <h4 class="mb-0 fw-bold text-success text-nowrap">${cekilebilirNakit.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</h4>
         </div>
-        <div class="d-flex justify-content-between border-top pt-2 mt-2" style="font-size:11px;">
-            <span class="text-muted">Brüt Kâr: <strong class="text-dark">${netKar > 0 ? netKar.toLocaleString('en-US', {minimumFractionDigits: 2}) : '0.00'} €</strong></span>
-            <span class="text-muted">Stopaj (15%): <strong class="text-danger">-${temettuVergisi.toLocaleString('en-US', {minimumFractionDigits: 2})} €</strong></span>
+        <div class="border-top pt-2 mt-2" style="font-size:11px; line-height: 1.6;">
+            <div class="d-flex justify-content-between"><span class="text-muted">Dönem Net Kârı:</span> <strong class="text-dark text-nowrap">${netKar.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</strong></div>
+            <div class="d-flex justify-content-between"><span class="text-muted">Kurumlar V. (%9):</span> <strong class="text-secondary text-nowrap">-${kurumlarVergisi.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</strong></div>
+            <div class="d-flex justify-content-between"><span class="text-muted">Temettü Stopajı (%15):</span> <strong class="text-danger text-nowrap">-${temettuStopaji.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</strong></div>
         </div>
     `;
+    if(document.getElementById('dash_temettu_alani')) document.getElementById('dash_temettu_alani').innerHTML = temettuHtml;
 
-    if(document.getElementById('dash_temettu_alani')) {
-        document.getElementById('dash_temettu_alani').innerHTML = temettuHtml;
-    }
-
-    // Gider Kategorilerini Çiz
-    let kategoriHtml = '';
-    let siralama = Object.entries(giderDagilimi).sort((a,b) => b[1] - a[1]);
-    let grafikKategorileri = [];
-    let grafikGiderDegerleri = [];
-
-    siralama.forEach(([kat, tutar]) => {
-        grafikKategorileri.push(kat);
-        grafikGiderDegerleri.push(tutar);
-        let yuzde = toplamGider > 0 ? ((tutar / toplamGider) * 100).toFixed(0) : 0;
-        kategoriHtml += `
-        <div class="mb-3">
-            <div class="d-flex justify-content-between mb-1">
-                <span class="small fw-medium" style="color:#334155;">${kat}</span>
-                <span class="small text-danger fw-bold">${tutar.toLocaleString('en-US', {minimumFractionDigits: 2})} €</span>
+    // 5. Gelir Dağılımı Çizimi
+    let gelirKatHtml = '';
+    let gelirSirali = Object.entries(gelirDagilimi).sort((a,b) => b[1] - a[1]);
+    let gRenkler = ['#10b981', '#0ea5e9', '#6366f1', '#f59e0b', '#14b8a6'];
+    gelirSirali.forEach(([kat, tutar], idx) => {
+        let yuzde = toplamGelir > 0 ? ((tutar / toplamGelir) * 100).toFixed(1) : 0;
+        let barRenk = gRenkler[idx % gRenkler.length];
+        gelirKatHtml += `
+        <div class="mb-2.5 pb-1">
+            <div class="d-flex justify-content-between mb-1 gap-2">
+                <span class="small fw-medium text-truncate" style="color:#334155;">${kat} <small class="text-muted">(%${yuzde})</small></span>
+                <span class="small text-success fw-bold text-nowrap">${tutar.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
             </div>
-            <div class="progress" style="height: 6px; background-color: #f1f5f9;">
-                <div class="progress-bar bg-danger" role="progressbar" style="width: ${yuzde}%" aria-valuenow="${yuzde}" aria-valuemin="0" aria-valuemax="100"></div>
+            <div class="progress" style="height: 5px; background-color: #f1f5f9;">
+                <div class="progress-bar" role="progressbar" style="width: ${yuzde}%; background-color: ${barRenk};"></div>
             </div>
         </div>`;
     });
-    if(kategoriHtml === '') kategoriHtml = '<span class="text-muted small">Bu yıla ait gider verisi bulunamadı.</span>';
+    if(gelirKatHtml === '') gelirKatHtml = '<span class="text-muted small d-block text-center py-3">Bu yıla ait gelir verisi bulunamadı.</span>';
+    if(document.getElementById('dash_gelir_kategorileri')) document.getElementById('dash_gelir_kategorileri').innerHTML = gelirKatHtml;
+
+    // 6. Gider Dağılımı Çizimi
+    let kategoriHtml = '';
+    let siralama = Object.entries(giderDagilimi).sort((a,b) => b[1] - a[1]);
+    let eRenkler = ['#ef4444', '#f59e0b', '#3b82f6', '#8b5cf6', '#64748b', '#ec4899'];
+    siralama.forEach(([kat, tutar], idx) => {
+        let yuzde = toplamGider > 0 ? ((tutar / toplamGider) * 100).toFixed(1) : 0;
+        let barRenk = eRenkler[idx % eRenkler.length];
+        kategoriHtml += `
+        <div class="mb-2.5 pb-1">
+            <div class="d-flex justify-content-between mb-1 gap-2">
+                <span class="small fw-medium text-truncate" style="color:#334155;">${kat} <small class="text-muted">(%${yuzde})</small></span>
+                <span class="small text-danger fw-bold text-nowrap">${tutar.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</span>
+            </div>
+            <div class="progress" style="height: 5px; background-color: #f1f5f9;">
+                <div class="progress-bar" role="progressbar" style="width: ${yuzde}%; background-color: ${barRenk};"></div>
+            </div>
+        </div>`;
+    });
+    if(kategoriHtml === '') kategoriHtml = '<span class="text-muted small d-block text-center py-3">Bu yıla ait gider verisi bulunamadı.</span>';
     if(document.getElementById('dash_gider_kategorileri')) document.getElementById('dash_gider_kategorileri').innerHTML = kategoriHtml;
-    
-    // --- GRAFİKLERİ ÇİZ (CHART.JS) ---
-    // 1. Aylık P&L Çizgi Grafiği
+
+    // 7. Bekleyen Görevler & Yasal Takvim Özeti (Madde 4 & Madde 6 Entegrasyonu)
+    let bekleyenGorevler = gorevListesi.filter(g => g.durum !== 'Tamamlandı');
+    if(document.getElementById('dash_gorev_sayisi')) document.getElementById('dash_gorev_sayisi').innerText = bekleyenGorevler.length;
+    let gorevOzetHtml = '';
+    bekleyenGorevler.slice(0, 5).forEach(g => {
+        let bugun = new Date();
+        let gTarih = g.sonTarih ? new Date(g.sonTarih) : null;
+        let geciktiMi = gTarih && gTarih < bugun;
+        gorevOzetHtml += `
+        <div class="d-flex justify-content-between align-items-center border-bottom border-light py-2 gap-2">
+            <div class="min-w-0 flex-grow-1">
+                <div class="fw-semibold text-dark text-truncate" style="font-size: 0.8rem;">${g.baslik}</div>
+                ${g.detay ? `<small class="text-muted d-block text-truncate" style="font-size: 0.72rem;">${g.detay}</small>` : ''}
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                ${g.sonTarih ? `<span class="badge ${geciktiMi ? 'bg-danger' : 'bg-light text-secondary border'} text-nowrap" style="font-size: 0.68rem;"><i class="far fa-calendar-alt me-1"></i>${g.sonTarih.split('-').reverse().join('.')}</span>` : ''}
+                <button class="btn btn-sm btn-outline-success py-0 px-1.5" onclick="gorevDurumGuncelle('${g.id}', 'Tamamlandı')" title="Tamamla"><i class="fas fa-check" style="font-size:10px;"></i></button>
+            </div>
+        </div>`;
+    });
+    if(gorevOzetHtml === '') gorevOzetHtml = '<div class="text-center text-muted small py-3"><i class="fas fa-check-circle text-success me-1"></i> Bekleyen açık görev bulunmuyor.</div>';
+    if(document.getElementById('dash_gorevler_ozet')) document.getElementById('dash_gorevler_ozet').innerHTML = gorevOzetHtml;
+
+    // 8. Yasal Uyarılar & Vergi / Oturum Takvimi Özeti
+    let uyariHtml = '';
+    cariListesi.filter(c => (c.grup === 'Calisan' || c.grup === 'Ortak') && c.uyruk_ik === 'Yabanci' && c.calismaIzniBitis).forEach(c => {
+        let farkGun = Math.ceil((new Date(c.calismaIzniBitis) - new Date()) / (1000 * 60 * 60 * 24));
+        if(farkGun <= 60) {
+            let badgeCls = farkGun <= 30 ? 'bg-danger text-white' : 'bg-warning text-dark';
+            let mesaj = farkGun <= 0 ? 'Süresi Doldu!' : (farkGun <= 30 ? `${farkGun} Gün Kaldı (KRİTİK MUP SÜRESİ)` : `${farkGun} Gün Kaldı (Uzatma Başlatılmalı)`);
+            uyariHtml += `
+            <div class="d-flex justify-content-between align-items-center border-bottom border-light py-2 gap-2 cursor-pointer" onclick="sayfaYukle('ik')">
+                <span class="small fw-semibold text-dark text-truncate"><i class="fas fa-passport text-danger me-1"></i> ${c.unvan} (Boravak)</span>
+                <span class="badge ${badgeCls} text-nowrap" style="font-size: 0.68rem;">${mesaj}</span>
+            </div>`;
+        }
+    });
+    vergiListesi.filter(v => v.durum === 'Bekliyor').slice(0, 4).forEach(v => {
+        uyariHtml += `
+        <div class="d-flex justify-content-between align-items-center border-bottom border-light py-2 gap-2 cursor-pointer" onclick="sayfaYukle('vergiler')">
+            <span class="small text-secondary text-truncate"><i class="fas fa-landmark text-warning me-1"></i> ${v.tur} (${v.donem})</span>
+            <strong class="small text-danger text-nowrap">${v.tutar.toFixed(2)} € <small class="text-muted">(${v.sonTarih.split('-').reverse().join('.')})</small></strong>
+        </div>`;
+    });
+    if(uyariHtml === '') uyariHtml = '<div class="text-center text-muted small py-3"><i class="fas fa-shield-alt text-success me-1"></i> Yaklaşan vergi veya oturum izni uyarısı yok.</div>';
+    if(document.getElementById('dash_yasal_uyarilar')) document.getElementById('dash_yasal_uyarilar').innerHTML = uyariHtml;
+
+    // --- CHART.JS GRAFİKLERİ ---
     let ctxPnl = document.getElementById('pnlChart');
     if(ctxPnl) {
-        if(window.pnlChartInstance) window.pnlChartInstance.destroy(); // Eski grafiği temizle
+        if(window.pnlChartInstance) window.pnlChartInstance.destroy();
         window.pnlChartInstance = new Chart(ctxPnl, {
             type: 'line',
             data: {
                 labels: ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"],
                 datasets: [
-                    { label: 'Gelir (€)', data: aylikVeri.map(v => v.gelir), borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', borderWidth: 2, fill: true, tension: 0.4 },
-                    { label: 'Gider (€)', data: aylikVeri.map(v => v.gider), borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', borderWidth: 2, fill: true, tension: 0.4 }
+                    { label: 'Gelir (€)', data: aylikVeri.map(v => v.gelir), borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.12)', borderWidth: 2.5, fill: true, tension: 0.35 },
+                    { label: 'Gider (€)', data: aylikVeri.map(v => v.gider), borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.08)', borderWidth: 2, fill: true, tension: 0.35 }
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top', labels: { boxWidth: 10, font: {size: 11} } } }, scales: { y: { beginAtZero: true, ticks: {font: {size: 10}} }, x: { ticks: {font: {size: 10}} } } }
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: {size: 11, weight: '600'} } } }, scales: { y: { beginAtZero: true, ticks: {font: {size: 10}} }, x: { ticks: {font: {size: 10}} } } }
         });
     }
 
-    // 2. Gider Dağılımı Halka (Doughnut) Grafiği
+    let ctxInc = document.getElementById('incomeChart');
+    if(ctxInc) {
+        if(window.incChartInstance) window.incChartInstance.destroy();
+        if(gelirSirali.length > 0) {
+            ctxInc.style.display = 'block';
+            window.incChartInstance = new Chart(ctxInc, {
+                type: 'doughnut',
+                data: { labels: gelirSirali.map(x => x[0]), datasets: [{ data: gelirSirali.map(x => x[1]), backgroundColor: gRenkler, borderWidth: 0 }] },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { display: false } } }
+            });
+        } else { ctxInc.style.display = 'none'; }
+    }
+
     let ctxExp = document.getElementById('expenseChart');
     if(ctxExp) {
         if(window.expChartInstance) window.expChartInstance.destroy();
-        if(grafikKategorileri.length > 0) {
+        if(siralama.length > 0) {
             ctxExp.style.display = 'block';
             window.expChartInstance = new Chart(ctxExp, {
                 type: 'doughnut',
-                data: {
-                    labels: grafikKategorileri,
-                    datasets: [{ data: grafikGiderDegerleri, backgroundColor: ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b'], borderWidth: 0 }]
-                },
-                options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { display: false } } }
+                data: { labels: siralama.map(x => x[0]), datasets: [{ data: siralama.map(x => x[1]), backgroundColor: eRenkler, borderWidth: 0 }] },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { display: false } } }
             });
-        } else {
-            ctxExp.style.display = 'none'; // Veri yoksa halkayı gizle
-        }
+        } else { ctxExp.style.display = 'none'; }
     }
 
-    // Dashboard her çizildiğinde kayar şeridi de tetikle
     if(typeof window.tickerGuncelle === 'function') window.tickerGuncelle();
   };
 
@@ -1203,7 +1300,7 @@ ${y.metin}
       }, 100);
   };
 
-  // İnsan Kaynakları Sayfasındaki Kartları Çizme
+    // İnsan Kaynakları Sayfasındaki Kartları Çizme (Karadağ Yabancılar Kanunu 30-60 Gün Mevzuat Uyumlu)
   window.ikCiz = function() {
       const alan = document.getElementById('ikTabloGövdesi');
       if (!alan) return;
@@ -1215,16 +1312,32 @@ ${y.metin}
               varMi = true;
               let birim = c.paraBirimi === 'USD' ? '$' : '€';
               
-              // Karadağ Yabancı Çalışma İzni (Boravak) Süre Kontrolü
+              // Karadağ Yabancılar Kanunu (Zakon o strancima): Bitişten en erken 60, en geç 30 gün önce MUP başvurusu yapılmalıdır.
               let izinUyarisi = '';
-              if(c.uyruk_ik === 'Yabanci' && c.calismaIzniBitis) {
-                  let bitisTarihi = new Date(c.calismaIzniBitis);
-                  let bugun = new Date();
-                  let farkGun = Math.ceil((bitisTarihi - bugun) / (1000 * 60 * 60 * 24));
-                  
-                  if(farkGun <= 0) izinUyarisi = `<div class="mt-2 small text-danger fw-bold"><i class="fas fa-exclamation-triangle"></i> Çalışma İzni Süresi Bitti!</div>`;
-                  else if(farkGun <= 45) izinUyarisi = `<div class="mt-2 small text-danger fw-bold"><i class="fas fa-passport"></i> İzin Bitişine: ${farkGun} Gün Kaldı (Yenileme Gerekli)</div>`;
-                  else izinUyarisi = `<div class="mt-2 small text-success"><i class="fas fa-check-circle"></i> İzin Geçerlilik: ${farkGun} Gün</div>`;
+              if(c.uyruk_ik === 'Yabanci') {
+                  if(c.calismaIzniBitis) {
+                      let bitisTarihi = new Date(c.calismaIzniBitis);
+                      let bugun = new Date();
+                      let farkGun = Math.ceil((bitisTarihi - bugun) / (1000 * 60 * 60 * 24));
+                      let bitisStr = c.calismaIzniBitis.split('-').reverse().join('.');
+                      
+                      // Uzatma penceresi başlangıç ve son yasal gün hesabı
+                      let enGecBasvuru = new Date(bitisTarihi);
+                      enGecBasvuru.setDate(enGecBasvuru.getDate() - 30);
+                      let enGecStr = enGecBasvuru.toISOString().split('T')[0].split('-').reverse().join('.');
+
+                      if(farkGun <= 0) {
+                          izinUyarisi = `<div class="mt-2 p-2 rounded bg-danger text-white small"><i class="fas fa-ban me-1"></i> <strong>İZİN SÜRESİ DOLDU! (${bitisStr})</strong><br><span style="font-size:10.5px;">Yasal çalışma ve oturum hakkı sona ermiş. Acil hukuki işlem gerekli.</span></div>`;
+                      } else if(farkGun < 30) {
+                          izinUyarisi = `<div class="mt-2 p-2 rounded bg-danger-subtle border border-danger text-danger small"><i class="fas fa-exclamation-triangle me-1"></i> <strong>KRİTİK SINIR: ${farkGun} Gün Kaldı! (Bitiş: ${bitisStr})</strong><br><span style="font-size:10.5px;">MUP uzatma başvurusu yasal olarak en geç 30 gün kala (${enGecStr}) yapılmalıydı! Cezalı duruma düşmemek için derhal başvurun.</span></div>`;
+                      } else if(farkGun <= 60) {
+                          izinUyarisi = `<div class="mt-2 p-2 rounded bg-warning-subtle border border-warning text-dark small"><i class="fas fa-bell text-warning me-1"></i> <strong>UZATMA DÖNEMİ AÇILDI: ${farkGun} Gün Kaldı</strong><br><span style="font-size:10.5px;">Karadağ mevzuatı gereği 30-60 gün penceresindesiniz. Son yasal başvuru tarihi: <strong>${enGecStr}</strong> (Vergi borcu yoktur yazısı & sigorta kaydı hazırlayın).</span></div>`;
+                      } else {
+                          izinUyarisi = `<div class="mt-2 p-2 rounded bg-success-subtle border border-success text-success small"><i class="fas fa-check-circle me-1"></i> <strong>Boravak Geçerli: ${farkGun} Gün Var</strong> <small class="text-muted">(${bitisStr})</small><br><span class="text-secondary" style="font-size:10.5px;">Son yasal uzatma başvuru tarihi: <strong>${enGecStr}</strong></span></div>`;
+                      }
+                  } else {
+                      izinUyarisi = `<div class="mt-2 p-2 rounded bg-light border border-warning text-muted small"><i class="fas fa-info-circle text-warning me-1"></i> Yabancı personel için <strong>Çalışma İzni Bitiş Tarihi</strong> girilmemiş.</div>`;
+                  }
               }
 
               let ozelButon = `<button class="btn btn-sm btn-outline-primary py-0 me-1" onclick="maasBordrosuModalAc('${c.id}')" title="Resmi Maaş Bordrosu (Obračun Zarade)"><i class="fas fa-file-invoice"></i> Bordro</button>`;
@@ -1234,25 +1347,25 @@ ${y.metin}
 
               html += `
               <div class="col-md-4 mb-3">
-                  <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid ${c.grup === 'Ortak' ? '#8b5cf6' : '#10b981'} !important;">
+                  <div class="card border-0 shadow-sm h-100 rounded-3" style="border-left: 4px solid ${c.grup === 'Ortak' ? '#7c3aed' : '#0284c7'} !important;">
                       <div class="card-body">
-                          <div class="d-flex justify-content-between mb-2">
-                              <h6 class="fw-bold text-truncate" style="color: #2c3e50; max-width:70%;" title="${c.unvan}">${c.unvan}</h6>
-                              <span class="badge ${c.grup === 'Ortak' ? 'bg-primary' : 'bg-success'} text-white border" style="font-size:10px;">${c.grup === 'Ortak' ? 'Şirket Ortağı' : 'Çalışan / İcra Direktörü'}</span>
+                          <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
+                              <h6 class="fw-bold text-truncate mb-0" style="color: #0f172a;" title="${c.unvan}">${c.unvan}</h6>
+                              <span class="badge text-nowrap" style="background-color: ${c.grup === 'Ortak' ? '#7c3aed' : '#0284c7'}; font-size:10px;">${c.grup === 'Ortak' ? 'Şirket Ortağı' : 'Çalışan / Direktör'}</span>
                           </div>
-                          <small class="text-muted d-block mb-1"><i class="fas fa-id-card me-1"></i> Kimlik / Pasaport: <strong class="text-dark">${c.vergiNo || '-'}</strong></small>
+                          <small class="text-muted d-block mb-1"><i class="fas fa-id-card me-1"></i> JMBG / Pasaport: <strong class="text-dark">${c.vergiNo || '-'}</strong></small>
                           <small class="text-muted d-block mb-1"><i class="fas fa-calendar-alt me-1"></i> İşe Giriş Tarihi: <strong class="text-dark">${c.iseGirisTarihi || '-'}</strong></small>
-                          <small class="text-muted d-block mb-3"><i class="fas fa-globe me-1"></i> Uyruk: <strong class="text-dark">${c.uyruk_ik === 'Yabanci' ? 'Yabancı (Oturum İzni)' : 'Karadağ Vatandaşı'}</strong></small>
+                          <small class="text-muted d-block mb-2"><i class="fas fa-passport me-1"></i> Dozvola No: <strong class="text-dark">${c.calismaIzniNo || '-'}</strong> (${c.uyruk_ik === 'Yabanci' ? 'Yabancı' : 'Yerli'})</small>
                           
                           <div class="bg-light p-2 rounded border border-light">
                               <div class="d-flex justify-content-between small mb-1"><span>Aylık Net Maaş:</span> <strong class="text-dark">${c.netMaas || 0} ${birim}</strong></div>
-                              <div class="d-flex justify-content-between small"><span>Doprinosi (SGK):</span> <strong class="text-danger">${c.doprinosi || 0} ${birim}</strong></div>
+                              <div class="d-flex justify-content-between small"><span>IOPPD / Doprinosi:</span> <strong class="text-danger">${c.doprinosi || 0} ${birim}</strong></div>
                           </div>
                           ${izinUyarisi}
                           
-                          <div class="mt-3 pt-3 border-top d-flex justify-content-between">
-                              <span class="small text-muted">Bakiye (Maaş/Avans):</span>
-                              <h6 class="mb-0 fw-bold ${c.bakiye > 0 ? 'text-success' : (c.bakiye < 0 ? 'text-danger' : 'text-dark')}">${Math.abs(c.bakiye || 0).toLocaleString('en-US', {minimumFractionDigits: 2})} ${birim}</h6>
+                          <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center">
+                              <span class="small text-muted">Cari Bakiye:</span>
+                              <h6 class="mb-0 fw-bold text-nowrap ${c.bakiye > 0 ? 'text-success' : (c.bakiye < 0 ? 'text-danger' : 'text-dark')}">${Math.abs(c.bakiye || 0).toLocaleString('en-US', {minimumFractionDigits: 2})} ${birim}</h6>
                           </div>
                       </div>
                       <div class="card-footer bg-white border-top-0 text-end">
@@ -1270,7 +1383,7 @@ ${y.metin}
       alan.innerHTML = html;
   };
 
-  // Cari Hesap Kartlarını Çizme Fonksiyonu
+  // Cari Hesap Kartlarını Çizme Fonksiyonu (Cari Türüne Göre Kurumsal Renk & İkon Sistemi)
   window.tabloyuCiz = function() {
     const alan = document.getElementById('cariTabloGövdesi');
     if (!alan) return; 
@@ -1279,11 +1392,19 @@ ${y.metin}
     let grupFiltre = document.getElementById('cariGrupFiltre') ? document.getElementById('cariGrupFiltre').value : 'Hepsi';
     let bolgeFiltre = document.getElementById('cariBolgeFiltre') ? document.getElementById('cariBolgeFiltre').value : 'Hepsi';
 
-    alan.innerHTML = '<div class="row" id="cariKartlari"></div>';
+    alan.innerHTML = '<div class="row g-3" id="cariKartlari"></div>';
     const kartAlani = document.getElementById('cariKartlari');
     let gosterilenCariSayisi = 0;
 
-    cariListesi.forEach((cari, index) => {
+    // Cari Türü Görsel Kimlik Haritası
+    const turStilleri = {
+        'Alici':   { ad: 'Müşteri (Alıcı)',     renk: '#10b981', bgAcik: '#ecfdf5', ikon: 'fa-briefcase' },
+        'Satici':  { ad: 'Tedarikçi (Satıcı)',  renk: '#f97316', bgAcik: '#fff7ed', ikon: 'fa-truck-field' },
+        'Ortak':   { ad: 'Şirket Ortağı',       renk: '#7c3aed', bgAcik: '#f5f3ff', ikon: 'fa-crown' },
+        'Calisan': { ad: 'Çalışan / Personel',  renk: '#0284c7', bgAcik: '#f0f9ff', ikon: 'fa-user-tie' }
+    };
+
+    cariListesi.forEach((cari) => {
         let cariUnvan = cari.unvan ? cari.unvan.toLowerCase() : '';
         let cariVergiNo = cari.vergiNo ? cari.vergiNo.toLowerCase() : '';
         
@@ -1292,26 +1413,18 @@ ${y.metin}
         let bolgeUyuyor = bolgeFiltre === 'Hepsi' || cari.bolge === bolgeFiltre;
 
         if (!aramaUyuyor || !grupUyuyor || !bolgeUyuyor) return;
-        
         gosterilenCariSayisi++;
 
+        let stil = turStilleri[cari.grup] || turStilleri['Alici'];
         let bakiye = (typeof cari.bakiye === 'number' && !isNaN(cari.bakiye)) ? cari.bakiye : 0;
         let bRenk = bakiye < 0 ? 'text-danger' : (bakiye > 0 ? 'text-success' : 'text-dark');
         
-        let bDurum = "Bakiye Yok";
+        let bDurum = "Kapalı / Bakiye Yok";
         if (bakiye > 0) bDurum = "Tahsil Edilecek (Alacağımız)";
         else if (bakiye < 0) bDurum = "Ödenecek (Borcumuz)";
 
         let birim = cari.paraBirimi || 'EUR';
         let sembol = birim === 'USD' ? '$' : '€';
-        
-        let paraBirimiRengi = birim === 'USD' ? 'background-color: #f39c12; color: #fff;' : 'background-color: #2c3e50; color: #fff;';
-        let leftBorderColor = index % 2 === 0 ? '#2c3e50' : '#f39c12';
-
-        let grupMetni = 'Müşteri (Alıcı)';
-        if(cari.grup === 'Satici') grupMetni = 'Tedarikçi (Satıcı)';
-        else if(cari.grup === 'Ortak') grupMetni = 'Şirket Ortağı';
-        else if(cari.grup === 'Calisan') grupMetni = 'Çalışan / Personel';
 
         let cariSatis = 0; let cariAlim = 0;
         faturaListesi.forEach(f => {
@@ -1323,40 +1436,50 @@ ${y.metin}
 
         let analizHtml = '';
         if(cari.grup === 'Alici') {
-            analizHtml = `<span>Hasılat (Ciro): <strong class="text-success">${cariSatis.toLocaleString('en-US', {minimumFractionDigits: 2})} ${sembol}</strong></span>`;
+            analizHtml = `<span>Toplam Ciro: <strong class="text-success">${cariSatis.toLocaleString('en-US', {minimumFractionDigits: 2})} ${sembol}</strong></span>`;
         } else if (cari.grup === 'Satici') {
-            analizHtml = `<span>Maliyet (Gider): <strong class="text-danger">${cariAlim.toLocaleString('en-US', {minimumFractionDigits: 2})} ${sembol}</strong></span>`;
+            analizHtml = `<span>Toplam Maliyet: <strong class="text-danger">${cariAlim.toLocaleString('en-US', {minimumFractionDigits: 2})} ${sembol}</strong></span>`;
         } else {
-             analizHtml = `<span>Maaş / Kâr Payı Ekstresi: Açmak İçin Tıklayın</span>`;
+            analizHtml = `<span><i class="fas fa-file-alt me-1"></i>Maaş & Cari Ekstre İçin Tıklayın</span>`;
         }
 
         kartAlani.innerHTML += `
-            <div class="col-md-4 mb-2">
-                <div class="card border-0 shadow-sm h-100 rounded-2" style="background-color: #ffffff; border-left: 3px solid ${leftBorderColor} !important;">
-                    <div class="card-body cursor-pointer position-relative p-3 pb-2" onclick="cariEkstreAc('${cari.id}')">
-                        <span class="badge position-absolute top-0 end-0 m-2 px-2 py-1 shadow-sm rounded-pill" style="${paraBirimiRengi} font-size: 0.65rem;">${birim}</span>
-                        <h6 class="fw-bold text-truncate pe-4 mb-1" style="color: #2c3e50; font-size: 0.85rem;" title="${cari.unvan}">${cari.unvan}</h6>
-                        <small class="text-muted" style="font-size:0.73rem;"><i class="fas fa-globe-europe me-1" style="color: #7f8c8d;"></i>${cari.ulke || 'Montenegro'} | ${grupMetni}</small>
-                        <div class="mt-2 mb-1">
-                            <span class="text-muted d-block mb-0" style="font-size: 0.72rem;">${bDurum}</span>
-                            <h5 class="${bRenk} mb-0 fw-bold" style="font-size: 1.1rem;">${Math.abs(bakiye).toLocaleString('en-US', {minimumFractionDigits: 2})} ${sembol}</h5>
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm h-100 rounded-3" style="background-color: #ffffff; border-left: 4px solid ${stil.renk} !important;">
+                    <div class="card-body cursor-pointer p-3 pb-2" onclick="cariEkstreAc('${cari.id}')">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge rounded-pill px-2.5 py-1 fw-semibold" style="background-color: ${stil.bgAcik}; color: ${stil.renk}; border: 1px solid ${stil.renk}33; font-size: 0.68rem;">
+                                <i class="fas ${stil.ikon} me-1"></i>${stil.ad}
+                            </span>
+                            <span class="badge bg-dark text-white rounded-pill px-2 py-1" style="font-size: 0.65rem;">${birim}</span>
                         </div>
-                        <div class="d-flex justify-content-between border-top pt-1 mt-2 text-muted" style="font-size:10.5px;">
+                        
+                        <h6 class="fw-bold text-truncate mb-1" style="color: #0f172a; font-size: 0.9rem;" title="${cari.unvan}">${cari.unvan}</h6>
+                        <small class="text-muted d-block mb-2" style="font-size:0.73rem;">
+                            <i class="fas fa-globe-europe me-1"></i>${cari.ulke || 'Montenegro'} ${cari.vergiNo ? ' | PIB/ID: ' + cari.vergiNo : ''}
+                        </small>
+                        
+                        <div class="p-2 rounded mt-2" style="background-color: #f8fafc;">
+                            <span class="text-muted d-block" style="font-size: 0.7rem;">${bDurum}</span>
+                            <h5 class="${bRenk} mb-0 fw-bold text-nowrap" style="font-size: 1.1rem;">${Math.abs(bakiye).toLocaleString('en-US', {minimumFractionDigits: 2})} ${sembol}</h5>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between border-top pt-2 mt-2 text-muted" style="font-size:11px;">
                             ${analizHtml}
                         </div>
                     </div>
-                    <div class="card-footer bg-light border-top-0 text-end py-1 px-3">
-                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 me-1" style="font-size:0.7rem;" title="Düzenle" onclick="cariDuzenleAc('${cari.id}')"><i class="fas fa-edit"></i> Düzenle</button>
-                        <button class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.7rem;" title="Sil" onclick="cariSil('${cari.id}')"><i class="fas fa-trash"></i> Sil</button>
+                    <div class="card-footer bg-white border-top-0 text-end py-2 px-3">
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-2 me-1" style="font-size:0.7rem;" onclick="cariDuzenleAc('${cari.id}')"><i class="fas fa-edit"></i> Düzenle</button>
+                        <button class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.7rem;" onclick="cariSil('${cari.id}')"><i class="fas fa-trash"></i> Sil</button>
                     </div>
                 </div>
             </div>`;
     });
 
     if (gosterilenCariSayisi === 0) {
-        kartAlani.innerHTML = `<div class="col-12 text-center text-muted py-5 border rounded bg-light border-dashed">
+        kartAlani.innerHTML = `<div class="col-12 text-center text-muted py-5 border rounded bg-white">
             <i class="fas fa-search fa-2x mb-3 text-secondary opacity-50"></i>
-            <h6>Aradığınız kriterlere uygun kayıt bulunamadı.</h6>
+            <h6>Aradığınız kriterlere uygun cari kart bulunamadı.</h6>
         </div>`;
     }
   };
@@ -3135,15 +3258,31 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       let bit = document.getElementById('r_bit').value;
       if(!bas || !bit) { alert("Lütfen tarih aralığı seçin."); return; }
 
-      let fSatis = 0, fAlim = 0, nakitGiris = 0, nakitCikis = 0;
+      let fSatis = 0, fIhracat = 0, fYerel = 0, fAlim = 0, fKdv = 0;
+      let nakitGiris = 0, nakitCikis = 0, vergiCikis = 0;
+      let gelirKatMap = {}, giderKatMap = {};
+      let donemFaturalar = [];
       let usdKur = document.getElementById('dash_usd_kur') ? parseFloat(document.getElementById('dash_usd_kur').value) : 0.92;
 
-      // Faturaları Süz (Gelir Tablosu)
+      // Faturaları Süz (Gelir Tablosu & Kategori Kırılımı)
       faturaListesi.forEach(f => {
           if(f.tarih >= bas && f.tarih <= bit && f.durum !== 'Iptal') {
               let tutarEur = f.paraBirimi === 'USD' ? (f.toplamTutar * usdKur) : f.toplamTutar;
-              if(f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') fSatis += tutarEur;
-              else if(f.tur === 'Alim') fAlim += tutarEur;
+              let kdvEur = f.paraBirimi === 'USD' ? ((f.kdvTutar || 0) * usdKur) : (f.kdvTutar || 0);
+              donemFaturalar.push({ ...f, tutarEur });
+
+              if(f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') {
+                  fSatis += tutarEur;
+                  if(f.tur === 'Ihracat') fIhracat += tutarEur; else fYerel += tutarEur;
+                  fKdv += kdvEur;
+                  let kat = f.kategori || (f.tur === 'Ihracat' ? 'Hizmet İhracatı' : 'Danışmanlık Geliri');
+                  gelirKatMap[kat] = (gelirKatMap[kat] || 0) + tutarEur;
+              }
+              else if(f.tur === 'Alim') {
+                  fAlim += tutarEur;
+                  let kat = f.kategori || 'Genel Gider';
+                  giderKatMap[kat] = (giderKatMap[kat] || 0) + tutarEur;
+              }
           }
       });
 
@@ -3155,57 +3294,161 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               let birim = b ? b.paraBirimi : 'EUR';
               let tutarEur = birim === 'USD' ? (i.tutar * usdKur) : i.tutar;
               if(i.tur === 'Tahsilat') nakitGiris += tutarEur;
-              else if(i.tur === 'Odeme') nakitCikis += tutarEur;
+              else if(i.tur === 'Odeme') {
+                  nakitCikis += tutarEur;
+                  if(i.cariId === 'VERGI_DAIRESI') vergiCikis += tutarEur;
+              }
           }
       });
 
       let netKar = fSatis - fAlim;
       let netNakit = nakitGiris - nakitCikis;
+      let karMarji = fSatis > 0 ? ((netKar / fSatis) * 100).toFixed(1) : '0.0';
+      let tahsilatOrani = fSatis > 0 ? Math.min(100, (nakitGiris / fSatis) * 100).toFixed(1) : '0.0';
       let v = kunyeVerisi;
 
+      let gelirSatirlari = Object.entries(gelirKatMap).sort((a,b) => b[1]-a[1]).map(([k, t]) =>
+          `<tr><td class="text-secondary small">${k}</td><td class="text-end fw-semibold text-dark small">${t.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} €</td><td class="text-end text-muted small">%${fSatis>0 ? ((t/fSatis)*100).toFixed(1) : 0}</td></tr>`
+      ).join('') || '<tr><td colspan="3" class="text-muted small text-center py-2">Dönem içi gelir faturası yok.</td></tr>';
+
+      let giderSatirlari = Object.entries(giderKatMap).sort((a,b) => b[1]-a[1]).map(([k, t]) =>
+          `<tr><td class="text-secondary small">${k}</td><td class="text-end fw-semibold text-dark small">${t.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} €</td><td class="text-end text-muted small">%${fAlim>0 ? ((t/fAlim)*100).toFixed(1) : 0}</td></tr>`
+      ).join('') || '<tr><td colspan="3" class="text-muted small text-center py-2">Dönem içi gider faturası yok.</td></tr>';
+
       let html = `
-      <div id="yazdirilacak-alan" class="p-5 bg-white shadow-sm rounded border border-light">
-          <div class="row mb-4 border-bottom border-2 pb-3 border-dark">
-              <div class="col-6"><img src="Euro Veritas Consulting.jpg" style="max-height: 120px; object-fit: contain;" class="mb-2 d-print-block"></div>
-              <div class="col-6 text-end text-muted small">
-                  <h5 class="text-dark fw-bold mb-1">${v.tamUnvan || 'Euro Veritas Doo'}</h5>
-                  Rapor Dönemi: <strong>${bas.split('-').reverse().join('.')} - ${bit.split('-').reverse().join('.')}</strong>
+      <div id="yazdirilacak-alan" class="p-4 p-md-5 bg-white shadow-sm rounded-3 border mx-auto" style="max-width: 1050px; color: #0f172a;">
+          <!-- KURUMSAL ANTET BAŞLIĞI -->
+          <div class="row align-items-center mb-4 pb-3 border-bottom border-2 border-dark">
+              <div class="col-sm-5">
+                  <img src="Euro Veritas Consulting.jpg" style="max-height: 95px; object-fit: contain;" class="d-print-block img-fluid">
               </div>
-          </div>
-          <h4 class="text-center fw-bold mb-5" style="color: #2c3e50;">KONSOLİDE FİNANSAL RAPOR</h4>
-          
-          <div class="row mb-4">
-              <div class="col-md-6 mb-4">
-                  <h6 class="fw-bold text-primary border-bottom pb-2"><i class="fas fa-chart-line me-2"></i>Gelir Tablosu (P&L)</h6>
-                  <table class="table table-sm table-borderless">
-                      <tr><td class="text-muted">Toplam Satış (Hasılat):</td><td class="text-end text-success fw-bold">${fSatis.toLocaleString('en-US', {minimumFractionDigits: 2})} €</td></tr>
-                      <tr><td class="text-muted border-bottom">Toplam Alım (Maliyet):</td><td class="text-end text-danger fw-bold border-bottom">-${fAlim.toLocaleString('en-US', {minimumFractionDigits: 2})} €</td></tr>
-                      <tr class="table-light"><td class="fw-bold">Net Kâr / Zarar:</td><td class="text-end fw-bold ${netKar >= 0 ? 'text-success' : 'text-danger'} fs-6">${netKar.toLocaleString('en-US', {minimumFractionDigits: 2})} €</td></tr>
-                  </table>
-              </div>
-              <div class="col-md-6 mb-4">
-                  <h6 class="fw-bold text-info border-bottom pb-2"><i class="fas fa-water me-2"></i>Nakit Akış (Cash Flow)</h6>
-                  <table class="table table-sm table-borderless">
-                      <tr><td class="text-muted">Toplam Tahsilat (Giriş):</td><td class="text-end text-success fw-bold">${nakitGiris.toLocaleString('en-US', {minimumFractionDigits: 2})} €</td></tr>
-                      <tr><td class="text-muted border-bottom">Toplam Ödeme (Çıkış):</td><td class="text-end text-danger fw-bold border-bottom">-${nakitCikis.toLocaleString('en-US', {minimumFractionDigits: 2})} €</td></tr>
-                      <tr class="table-light"><td class="fw-bold">Net Nakit Pozisyonu:</td><td class="text-end fw-bold ${netNakit >= 0 ? 'text-success' : 'text-danger'} fs-6">${netNakit.toLocaleString('en-US', {minimumFractionDigits: 2})} €</td></tr>
-                  </table>
+              <div class="col-sm-7 text-sm-end mt-3 mt-sm-0">
+                  <h6 class="fw-bold text-dark mb-1" style="font-size: 13px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS COLSUNTING"'}</h6>
+                  <div class="text-muted" style="font-size: 11px;">PIB: ${v.pib || '03791971'} | Matični Broj: ${v.sicilNo || '51340456'} | ${v.adres || 'PODGORICA'}</div>
+                  <span class="badge bg-dark text-warning mt-2 px-3 py-1" style="font-size: 11px;">RAPOR DÖNEMİ: ${bas.split('-').reverse().join('.')} – ${bit.split('-').reverse().join('.')}</span>
               </div>
           </div>
 
-          <div class="mt-4 p-4 bg-light rounded" id="ai_rapor_analiz_kutusu" style="border: 1px dashed #cbd5e1;">
-              <div class="text-center d-print-none">
-                  <i class="fas fa-robot fa-3x text-warning mb-3 opacity-75"></i>
-                  <h6 class="fw-bold text-dark">Yönetici Özeti Gerekiyor Mu?</h6>
-                  <p class="mb-3 text-muted small">Yapay Zeka asistanınız bu rakamları analiz ederek size stratejik bir finansal rapor metni hazırlayabilir.</p>
-                  <button class="btn btn-warning fw-bold px-4 shadow-sm" onclick="aiRaporAnalizEt(${fSatis}, ${fAlim}, ${netKar}, ${nakitGiris}, ${nakitCikis}, ${netNakit}, '${bas}', '${bit}')">
-                      <i class="fas fa-magic me-2"></i> AI Analizi Oluştur ve Rapora Ekle
+          <div class="text-center mb-4 py-2 bg-dark text-white rounded-2">
+              <h5 class="fw-bold mb-0 text-uppercase" style="letter-spacing: 1.5px; font-size: 1.05rem;">KONSOLİDE YÖNETİM VE FİNANSAL PERFORMANS RAPORU</h5>
+              <small class="text-warning" style="font-size: 10px;">PROFIT & LOSS (P&L) AND CASH FLOW EXECUTIVE STATEMENT</small>
+          </div>
+
+          <!-- 4'LÜ ÜST YÖNETİM KPI ÖZETİ -->
+          <div class="row g-3 mb-4">
+              <div class="col-md-3 col-6">
+                  <div class="p-3 rounded-3 border bg-light h-100" style="border-left: 4px solid #10b981 !important;">
+                      <span class="text-muted text-uppercase fw-bold d-block mb-1" style="font-size: 9.5px;">Brüt Hasılat (Ciro)</span>
+                      <h5 class="fw-bold text-success mb-1 text-nowrap">${fSatis.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</h5>
+                      <small class="text-muted" style="font-size: 10px;">İhracat: ${fIhracat.toLocaleString('en-US', {minimumFractionDigits: 2})} €</small>
+                  </div>
+              </div>
+              <div class="col-md-3 col-6">
+                  <div class="p-3 rounded-3 border bg-light h-100" style="border-left: 4px solid #ef4444 !important;">
+                      <span class="text-muted text-uppercase fw-bold d-block mb-1" style="font-size: 9.5px;">Toplam Operasyonel Gider</span>
+                      <h5 class="fw-bold text-danger mb-1 text-nowrap">-${fAlim.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</h5>
+                      <small class="text-muted" style="font-size: 10px;">Yasal/Vergi Çıkışı: ${vergiCikis.toLocaleString('en-US', {minimumFractionDigits: 2})} €</small>
+                  </div>
+              </div>
+              <div class="col-md-3 col-6">
+                  <div class="p-3 rounded-3 border bg-light h-100" style="border-left: 4px solid #2c3e50 !important;">
+                      <span class="text-muted text-uppercase fw-bold d-block mb-1" style="font-size: 9.5px;">Faaliyet Net Kâr / Zarar</span>
+                      <h5 class="fw-bold ${netKar >= 0 ? 'text-dark' : 'text-danger'} mb-1 text-nowrap">${netKar >= 0 ? '+' : ''}${netKar.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</h5>
+                      <small class="fw-semibold ${netKar >= 0 ? 'text-success' : 'text-danger'}" style="font-size: 10px;">Net Kâr Marjı: %${karMarji}</small>
+                  </div>
+              </div>
+              <div class="col-md-3 col-6">
+                  <div class="p-3 rounded-3 border bg-light h-100" style="border-left: 4px solid #0284c7 !important;">
+                      <span class="text-muted text-uppercase fw-bold d-block mb-1" style="font-size: 9.5px;">Net Nakit Akışı (Cash Flow)</span>
+                      <h5 class="fw-bold ${netNakit >= 0 ? 'text-primary' : 'text-danger'} mb-1 text-nowrap">${netNakit >= 0 ? '+' : ''}${netNakit.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</h5>
+                      <small class="text-muted" style="font-size: 10px;">Tahsilat Dönüşü: %${tahsilatOrani}</small>
+                  </div>
+              </div>
+          </div>
+
+          <!-- P&L VE CASH FLOW DETAY TABLOLARI -->
+          <div class="row g-4 mb-4">
+              <div class="col-md-6">
+                  <div class="p-3 rounded-3 border h-100">
+                      <h6 class="fw-bold text-dark border-bottom pb-2 mb-3 text-uppercase" style="font-size: 0.78rem; letter-spacing: 0.5px;">
+                          <i class="fas fa-file-invoice-dollar text-success me-2"></i>1. Gelir Tablosu Özeti (Tahakkuk Esaslı P&L)
+                      </h6>
+                      <table class="table table-sm mb-0">
+                          <tbody>
+                              <tr><td class="text-muted">Yurt Dışı Hizmet İhracatı (%0 PDV):</td><td class="text-end fw-semibold text-dark">${fIhracat.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr><td class="text-muted">Yurt İçi (Karadağ) Satış Hasılatı:</td><td class="text-end fw-semibold text-dark">${fYerel.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr><td class="text-muted">Faturalanan Satınalma & Hizmet Giderleri:</td><td class="text-end fw-semibold text-danger">-${fAlim.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr><td class="text-muted">Hesaplanan PDV (KDV) Yükü:</td><td class="text-end text-secondary">${fKdv.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr class="table-light border-top border-dark border-2">
+                                  <td class="fw-bold text-dark pt-2">DÖNEM NET FAALİYET KÂRI:</td>
+                                  <td class="text-end fw-bold ${netKar >= 0 ? 'text-success' : 'text-danger'} pt-2 fs-6">${netKar.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+                              </tr>
+                          </tbody>
+                      </table>
+                  </div>
+              </div>
+
+              <div class="col-md-6">
+                  <div class="p-3 rounded-3 border h-100">
+                      <h6 class="fw-bold text-dark border-bottom pb-2 mb-3 text-uppercase" style="font-size: 0.78rem; letter-spacing: 0.5px;">
+                          <i class="fas fa-university text-primary me-2"></i>2. Nakit Akış Tablosu (Kasa & Banka Esaslı)
+                      </h6>
+                      <table class="table table-sm mb-0">
+                          <tbody>
+                              <tr><td class="text-muted">Müşteri Tahsilatları (Nakit/Banka Girişi):</td><td class="text-end fw-semibold text-success">+${nakitGiris.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr><td class="text-muted">Tedarikçi, Maaş & Cari Ödemeler:</td><td class="text-end fw-semibold text-danger">-${(nakitCikis - vergiCikis).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr><td class="text-muted">Vergi & Doprinosi (SGK) Ödemeleri:</td><td class="text-end fw-semibold text-danger">-${vergiCikis.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr><td class="text-muted">Tahakkuk / Nakit Farkı (Açık Alacak Değişimi):</td><td class="text-end text-secondary">${(fSatis - nakitGiris).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td></tr>
+                              <tr class="table-light border-top border-dark border-2">
+                                  <td class="fw-bold text-dark pt-2">DÖNEM NET NAKİT DEĞİŞİMİ:</td>
+                                  <td class="text-end fw-bold ${netNakit >= 0 ? 'text-primary' : 'text-danger'} pt-2 fs-6">${netNakit.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €</td>
+                              </tr>
+                          </tbody>
+                      </table>
+                  </div>
+              </div>
+          </div>
+
+          <!-- KATEGORİ KIRILIM TABLOLARI -->
+          <div class="row g-4 mb-4">
+              <div class="col-md-6">
+                  <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                      <h6 class="fw-bold text-success mb-2 text-uppercase" style="font-size: 0.72rem;"><i class="fas fa-layer-group me-1"></i> Gelir Kalemleri Kırılımı</h6>
+                      <table class="table table-sm mb-0">
+                          <thead><tr><th>Kategori</th><th class="text-end">Tutar</th><th class="text-end">Pay</th></tr></thead>
+                          <tbody>${gelirSatirlari}</tbody>
+                      </table>
+                  </div>
+              </div>
+              <div class="col-md-6">
+                  <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                      <h6 class="fw-bold text-danger mb-2 text-uppercase" style="font-size: 0.72rem;"><i class="fas fa-chart-pie me-1"></i> Gider Kalemleri Kırılımı</h6>
+                      <table class="table table-sm mb-0">
+                          <thead><tr><th>Kategori</th><th class="text-end">Tutar</th><th class="text-end">Pay</th></tr></thead>
+                          <tbody>${giderSatirlari}</tbody>
+                      </table>
+                  </div>
+              </div>
+          </div>
+
+          <!-- YAPAY ZEKA CFO STRATEJİK DEĞERLENDİRME KUTUSU -->
+          <div class="mt-3 p-4 bg-light rounded-3" id="ai_rapor_analiz_kutusu" style="border: 1px dashed #94a3b8;">
+              <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 d-print-none">
+                  <div class="d-flex align-items-center gap-3">
+                      <i class="fas fa-robot fa-2x text-warning"></i>
+                      <div>
+                          <h6 class="fw-bold text-dark mb-0">CFO Yapay Zeka Değerlendirmesi Ekle</h6>
+                          <small class="text-muted">P&L kârlılığı ile nakit akışı farkını yorumlayan resmi yönetim kurulu değerlendirme metni üretir.</small>
+                      </div>
+                  </div>
+                  <button class="btn btn-warning fw-bold px-4 shadow-sm text-nowrap" onclick="aiRaporAnalizEt(${fSatis}, ${fAlim}, ${netKar}, ${nakitGiris}, ${nakitCikis}, ${netNakit}, '${bas}', '${bit}')">
+                      <i class="fas fa-magic me-1"></i> AI Analizi Rapora Ekle
                   </button>
               </div>
           </div>
       </div>
-      <div class="mt-4 text-center d-print-none">
-          <button class="btn btn-secondary shadow-sm px-4" onclick="window.print()"><i class="fas fa-print me-2"></i> Çıktı Al / PDF Kaydet</button>
+      <div class="mt-4 text-center d-print-none pb-4">
+          <button class="btn btn-dark shadow-sm px-4 py-2 fw-bold" onclick="window.print()"><i class="fas fa-print me-2"></i> Resmi Raporu Yazdır / PDF Kaydet</button>
       </div>
       `;
       document.getElementById('rapor_sonuc_alani').innerHTML = html;
@@ -4119,16 +4362,17 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
             mainContent.innerHTML = `
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <div>
-                        <h2 class="mb-1 text-dark fw-bold" style="letter-spacing: -0.5px;">Yönetici Özeti</h2>
+                        <h2 class="mb-0 text-dark fw-bold" style="letter-spacing: -0.5px;">Yönetici Özeti</h2>
+                        <small class="text-muted">Euro Veritas Doo — Konsolide Finansal & Operasyonel Gösterge Paneli</small>
                     </div>
                     <div class="d-flex gap-2">
-                        <div class="d-flex align-items-center bg-white p-1 px-2 rounded shadow-sm border border-light" title="USD/EUR Çevrim Kuru (Merkez Bankası Simülasyonu)">
+                        <div class="d-flex align-items-center bg-white p-1 px-2 rounded shadow-sm border" title="USD/EUR Çevrim Kuru">
                             <i class="fas fa-euro-sign text-muted me-1"></i><small class="text-muted me-1">1$ =</small>
-                            <input type="number" id="dash_usd_kur" class="form-control form-control-sm border-0 bg-transparent fw-bold p-0 text-center text-primary" value="0.92" step="0.01" style="width: 45px; outline:none; box-shadow:none;" onchange="dashboardCiz()">
+                            <input type="number" id="dash_usd_kur" class="form-control form-control-sm border-0 bg-transparent fw-bold p-0 text-center text-primary" value="0.92" step="0.01" style="width: 48px; outline:none; box-shadow:none;" onchange="dashboardCiz()">
                         </div>
-                        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border border-light">
+                        <div class="d-flex align-items-center bg-white p-1.5 px-2 rounded shadow-sm border">
                             <i class="fas fa-calendar-alt text-muted me-2 ps-1"></i>
-                            <select class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-3" id="dash_yil_secici" onchange="dashboardCiz()" style="width: 65px; outline:none; box-shadow:none;">
+                            <select class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4" id="dash_yil_secici" onchange="dashboardCiz()" style="width: 70px; outline:none; box-shadow:none;">
                                 <option value="${mevcutYil}">${mevcutYil}</option>
                                 <option value="${mevcutYil - 1}">${mevcutYil - 1}</option>
                             </select>
@@ -4137,12 +4381,10 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                 </div>
 
                 <!-- KAYAR BANT (BORSA TICKER) -->
-                <div class="ticker-wrap d-print-none">
+                <div class="ticker-wrap d-print-none mb-3">
                     <button class="ticker-btn" onclick="notEkleAc()"><i class="fas fa-edit me-1"></i> ÖNEMLİ NOT</button>
                     <div class="ticker-content">
-                        <div class="ticker-text" id="dash_ticker_text">
-                            <!-- JS ile otomatik doldurulacak -->
-                        </div>
+                        <div class="ticker-text" id="dash_ticker_text"></div>
                     </div>
                 </div>
 
@@ -4166,46 +4408,59 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                     </div>
                 </div>
 
-                <div class="row mb-4 g-3">
-                    <div class="col-md-3">
+                <!-- 4 ANA FİNANSAL KPI KARTI -->
+                <div class="row mb-3 g-3">
+                    <div class="col-xl-3 col-md-6">
                         <div class="card h-100 shadow-sm dash-card border-top border-3" style="border-top-color: #2c3e50 !important;">
                             <div class="card-body p-3">
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h6 class="fw-bold text-uppercase mb-0" style="color: #2c3e50; font-size: 0.7rem; letter-spacing: 0.5px;">Likidite</h6>
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 28px; height: 28px;"><i class="fas fa-wallet text-secondary small"></i></div>
+                                <div class="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                                    <div>
+                                        <span class="fw-bold text-uppercase d-block" style="color: #64748b; font-size: 0.68rem; letter-spacing: 0.5px;">Toplam Likidite</span>
+                                        <h5 class="fw-bold text-dark mb-0 mt-1 text-nowrap" id="dash_toplam_likidite">0.00 €</h5>
+                                    </div>
+                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;"><i class="fas fa-wallet text-dark small"></i></div>
                                 </div>
                                 <div id="dash_kasa_listesi"><span class="text-muted small">Veri bekleniyor...</span></div>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-3">
+
+                    <div class="col-xl-3 col-md-6">
                         <div class="card h-100 shadow-sm dash-card border-top border-3" style="border-top-color: #f39c12 !important;">
                             <div class="card-body p-3">
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h6 class="fw-bold text-uppercase mb-0" style="color: #f39c12; font-size: 0.7rem; letter-spacing: 0.5px;">Alacaklar</h6>
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 28px; height: 28px;"><i class="fas fa-arrow-down text-secondary small"></i></div>
+                                <div class="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                                    <div>
+                                        <span class="fw-bold text-uppercase d-block" style="color: #64748b; font-size: 0.68rem; letter-spacing: 0.5px;">Açık Alacaklar</span>
+                                        <h5 class="fw-bold text-warning text-dark mb-0 mt-1 text-nowrap" id="dash_toplam_alacak">0.00 €</h5>
+                                    </div>
+                                    <div class="bg-warning-subtle rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;"><i class="fas fa-arrow-down text-warning small"></i></div>
                                 </div>
-                                <div id="dash_alacak_rozetler" class="d-flex flex-column gap-2"><span class="text-muted small">Tahsilat bekleyen yok.</span></div>
+                                <div id="dash_alacak_rozetler"><span class="text-muted small">Tahsilat bekleyen yok.</span></div>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-3">
-                        <div class="card h-100 shadow-sm dash-card border-top border-3" style="border-top-color: #e74c3c !important;">
+
+                    <div class="col-xl-3 col-md-6">
+                        <div class="card h-100 shadow-sm dash-card border-top border-3" style="border-top-color: #ef4444 !important;">
                             <div class="card-body p-3">
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h6 class="fw-bold text-uppercase mb-0" style="color: #e74c3c; font-size: 0.7rem; letter-spacing: 0.5px;">Borçlar</h6>
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 28px; height: 28px;"><i class="fas fa-arrow-up text-secondary small"></i></div>
+                                <div class="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                                    <div>
+                                        <span class="fw-bold text-uppercase d-block" style="color: #64748b; font-size: 0.68rem; letter-spacing: 0.5px;">Açık Borçlar</span>
+                                        <h5 class="fw-bold text-danger mb-0 mt-1 text-nowrap" id="dash_toplam_borc">0.00 €</h5>
+                                    </div>
+                                    <div class="bg-danger-subtle rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;"><i class="fas fa-arrow-up text-danger small"></i></div>
                                 </div>
-                                <div id="dash_borc_rozetler" class="d-flex flex-column gap-2"><span class="text-muted small">Ödeme bekleyen yok.</span></div>
+                                <div id="dash_borc_rozetler"><span class="text-muted small">Ödeme bekleyen yok.</span></div>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-3">
+
+                    <div class="col-xl-3 col-md-6">
                         <div class="card h-100 shadow-sm dash-card border-top border-3" style="border-top-color: #10b981 !important;">
                             <div class="card-body p-3">
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h6 class="fw-bold text-uppercase mb-0" style="color: #10b981; font-size: 0.7rem; letter-spacing: 0.5px;">Kâr & Temettü</h6>
-                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 28px; height: 28px;"><i class="fas fa-coins text-secondary small"></i></div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-uppercase mb-0" style="color: #10b981; font-size: 0.68rem; letter-spacing: 0.5px;">Kâr & Net Temettü</h6>
+                                    <div class="bg-success-subtle rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;"><i class="fas fa-coins text-success small"></i></div>
                                 </div>
                                 <div id="dash_temettu_alani"><span class="text-muted small">Hesaplanıyor...</span></div>
                             </div>
@@ -4213,14 +4468,15 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                     </div>
                 </div>
 
-                <div class="row g-3 mb-4">
-                    <div class="col-md-8">
+                <!-- ORTA SATIR: AYLIK TREND + SEKMELİ GELİR & GİDER DAĞILIMI -->
+                <div class="row g-3 mb-3">
+                    <div class="col-lg-8">
                         <div class="card h-100 shadow-sm dash-card">
-                            <div class="card-header bg-transparent border-bottom py-2">
-                                <h6 class="fw-bold text-uppercase mb-0" style="font-size: 0.7rem; color:#64748b; letter-spacing: 0.5px;"><i class="fas fa-chart-area me-2"></i>Aylık Finansal Trend (P&L)</h6>
+                            <div class="card-header bg-transparent border-bottom py-2.5 d-flex justify-content-between align-items-center">
+                                <h6 class="fw-bold text-uppercase mb-0" style="font-size: 0.72rem; color:#334155; letter-spacing: 0.5px;"><i class="fas fa-chart-line text-primary me-2"></i>Aylık Finansal Trend (P&L)</h6>
                             </div>
                             <div class="card-body p-3">
-                                <div style="position: relative; height: 145px; width: 100%; margin-bottom: 12px;">
+                                <div style="position: relative; height: 165px; width: 100%; margin-bottom: 14px;">
                                     <canvas id="pnlChart"></canvas>
                                 </div>
                                 <div class="table-responsive">
@@ -4234,26 +4490,73 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-4">
+
+                    <div class="col-lg-4">
                         <div class="card h-100 shadow-sm dash-card">
-                            <div class="card-header bg-transparent border-bottom py-2">
-                                <h6 class="fw-bold text-uppercase mb-0" style="font-size: 0.7rem; color:#64748b; letter-spacing: 0.5px;"><i class="fas fa-chart-pie me-2"></i>Gider Dağılımı</h6>
+                            <div class="card-header bg-transparent border-bottom py-2 px-3">
+                                <ul class="nav nav-pills nav-fill gap-1" role="tablist">
+                                    <li class="nav-item" role="presentation">
+                                        <button class="nav-link active py-1 px-2 fw-bold" style="font-size: 0.72rem;" data-bs-toggle="tab" data-bs-target="#tab-gider-dagilimi" type="button">
+                                            <i class="fas fa-arrow-trend-down me-1"></i>Gider Dağılımı
+                                        </button>
+                                    </li>
+                                    <li class="nav-item" role="presentation">
+                                        <button class="nav-link py-1 px-2 fw-bold" style="font-size: 0.72rem;" data-bs-toggle="tab" data-bs-target="#tab-gelir-dagilimi" type="button">
+                                            <i class="fas fa-arrow-trend-up me-1"></i>Gelir Dağılımı
+                                        </button>
+                                    </li>
+                                </ul>
                             </div>
-                            <div class="card-body p-3">
-                                <div style="position: relative; height: 135px; width: 100%; margin-bottom: 12px;" class="d-flex justify-content-center">
-                                    <canvas id="expenseChart"></canvas>
+                            <div class="card-body p-3 tab-content">
+                                <!-- GİDER DAĞILIMI SEKMESİ -->
+                                <div class="tab-pane fade show active" id="tab-gider-dagilimi">
+                                    <div style="position: relative; height: 135px; width: 100%; margin-bottom: 14px;" class="d-flex justify-content-center">
+                                        <canvas id="expenseChart"></canvas>
+                                    </div>
+                                    <div id="dash_gider_kategorileri"><span class="text-muted small">Hesaplanıyor...</span></div>
                                 </div>
-                                <div id="dash_gider_kategorileri">
-                                    <span class="text-muted small">Veri hesaplanıyor...</span>
+                                <!-- GELİR DAĞILIMI SEKMESİ -->
+                                <div class="tab-pane fade" id="tab-gelir-dagilimi">
+                                    <div style="position: relative; height: 135px; width: 100%; margin-bottom: 14px;" class="d-flex justify-content-center">
+                                        <canvas id="incomeChart"></canvas>
+                                    </div>
+                                    <div id="dash_gelir_kategorileri"><span class="text-muted small">Hesaplanıyor...</span></div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ALT SATIR: BEKLEYEN GÖREVLER & YASAL UYARI AJANDASI -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-7">
+                        <div class="card h-100 shadow-sm dash-card">
+                            <div class="card-header bg-transparent border-bottom py-2 d-flex justify-content-between align-items-center">
+                                <h6 class="fw-bold text-uppercase mb-0" style="font-size: 0.72rem; color:#334155; letter-spacing: 0.5px;">
+                                    <i class="fas fa-tasks text-warning me-2"></i>Bekleyen Görevler & Aksiyon Notları
+                                    <span class="badge bg-warning text-dark ms-1 rounded-pill" id="dash_gorev_sayisi">0</span>
+                                </h6>
+                                <button class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.7rem;" onclick="sayfaYukle('gorevler')">Tümünü Yönet</button>
+                            </div>
+                            <div class="card-body p-3 py-2" id="dash_gorevler_ozet"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-5">
+                        <div class="card h-100 shadow-sm dash-card">
+                            <div class="card-header bg-transparent border-bottom py-2 d-flex justify-content-between align-items-center">
+                                <h6 class="fw-bold text-uppercase mb-0" style="font-size: 0.72rem; color:#334155; letter-spacing: 0.5px;">
+                                    <i class="fas fa-bell text-danger me-2"></i>Yasal Takvim (Vergi & Boravak Uyarıları)
+                                </h6>
+                                <button class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;" onclick="sayfaYukle('vergiler')">Vergiler</button>
+                            </div>
+                            <div class="card-body p-3 py-2" id="dash_yasal_uyarilar"></div>
                         </div>
                     </div>
                 </div>
             `;
             setTimeout(() => { 
                 if(typeof window.dashboardCiz === 'function') window.dashboardCiz(); 
-                if(typeof window.kurlariGuncelle === 'function') window.kurlariGuncelle(); // Canlı kuru tetikle
+                if(typeof window.kurlariGuncelle === 'function') window.kurlariGuncelle();
             }, 50);
         }
 
@@ -4405,8 +4708,15 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                 <div class="tab-content">
                     <!-- PERSONEL KARTLARI SEKMESİ -->
                     <div class="tab-pane fade show active" id="ik-personel">
-                        <div class="alert alert-info border-0 shadow-sm small py-2 mb-3 d-print-none">
-                            <i class="fas fa-info-circle me-1"></i> Personel kartlarında <b>Bordro</b> butonuna basarak istediğiniz ayın maaş bordrosunu oluşturabilir veya bankadan ödemesini tamamlayabilirsiniz.
+                        <div class="card border-0 shadow-sm mb-3 d-print-none" style="background: linear-gradient(135deg, #f8fafc, #eff6ff); border-left: 4px solid #0284c7 !important;">
+                            <div class="card-body p-3">
+                                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.82rem;"><i class="fas fa-scale-balanced text-primary me-2"></i>Karadağ Yabancı Çalışan & İcra Direktörü Mevzuat Rehberi (Zakon o strancima)</h6>
+                                <div class="row g-2 small text-secondary" style="font-size: 0.75rem;">
+                                    <div class="col-md-4"><i class="fas fa-clock text-warning me-1"></i> <strong>30–60 Gün Uzatma Kuralı:</strong> Geçici oturum ve çalışma izni (<em>Boravak i rad</em>) uzatma başvurusu, kart bitiş tarihinden <strong>en erken 60 gün, en geç 30 gün önce</strong> MUP'a şahsen yapılmalıdır.</div>
+                                    <div class="col-md-4"><i class="fas fa-file-shield text-success me-1"></i> <strong>Vergi Temiz Kağıdı Şartı:</strong> Uzatma dosyasında şirketin vadesi geçmiş vergi ve <em>IOPPD / Doprinosi</em> borcu bulunmadığına dair resmi <em>Potvrda</em> ibrazı zorunludur.</div>
+                                    <div class="col-md-4"><i class="fas fa-passport text-danger me-1"></i> <strong>Pasaport & Sigorta Süresi:</strong> Uzatma talep edilen süreden en az <strong>3 ay daha uzun</strong> pasaport geçerliliği ve kesintisiz sağlık/emeklilik (PIO) sigortası şarttır.</div>
+                                </div>
+                            </div>
                         </div>
                         <div id="ikTabloGövdesi" class="mt-2"></div>
                     </div>
