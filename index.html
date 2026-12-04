@@ -106,6 +106,20 @@
         /* Dashboard Kartları Şıklaştırma */
         .dash-card { background: linear-gradient(145deg, #ffffff, #f8fafc); border: 1px solid #e2e8f0; border-radius: 8px; transition: transform 0.2s; }
         .dash-card:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.05) !important; }
+
+        /* Kurumsal Operasyon & Lojistik Kontrol Kulesi Stilleri */
+        .op-nav-pills { background: #ffffff; padding: 5px; border-radius: 8px; border: 1px solid #e2e8f0; display: inline-flex; gap: 4px; }
+        .op-nav-pills .nav-link { color: #475569; font-weight: 600; font-size: 0.78rem; padding: 7px 14px; border-radius: 6px; transition: all 0.2s; border: none; }
+        .op-nav-pills .nav-link:hover { background-color: #f8fafc; color: #0f172a; }
+        .op-nav-pills .nav-link.active { background-color: #1e293b; color: #ffffff !important; box-shadow: 0 2px 6px rgba(15,23,42,0.18); }
+        .op-kpi-card { background: #ffffff; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; transition: all 0.2s ease; }
+        .op-kpi-card:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15,23,42,0.06) !important; }
+        .op-icon-box { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
+        .op-panel-card { background: #ffffff; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; overflow: hidden; }
+        .op-panel-header { background-color: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+        .mod-badge-deniz { background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        .mod-badge-kara { background-color: #f8fafc; color: #334155; border: 1px solid #cbd5e1; }
+        .mod-badge-hava { background-color: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
     </style>
     <!-- Grafik Kütüphanesi -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -3850,6 +3864,24 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       if(modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
   };
 
+  // Tek Tıkla Sefer Tahsilat Durumu Değiştirme (Hızlı Kapat / Geri Aç)
+  window.operasyonHizliDurumDegistir = async function(id, yeniDurum) {
+      const op = operasyonListesi.find(x => x.id === id);
+      if(!op) return;
+      const mesaj = yeniDurum 
+          ? `"${op.firma}" firmasına ait seferi TAHSİL EDİLDİ (Kapandı) olarak işaretlemek istiyor musunuz?`
+          : `"${op.firma}" seferini tekrar AKTİF / BEKLEYEN listesine almak istiyor musunuz?`;
+      if(!confirm(mesaj)) return;
+      try {
+          let guncelVeri = { tahsilEdildi: yeniDurum };
+          if(yeniDurum && (!op.odemeTarih || op.odemeTarih === '')) {
+              guncelVeri.odemeTarih = new Date().toISOString().split('T')[0];
+              guncelVeri.odemeTutar = op.komisyonTutar || 0;
+          }
+          await updateDoc(doc(db, "operasyonlar", id), guncelVeri);
+      } catch(e) { alert("Hata: " + e.message); }
+  };
+
   window.operasyonlariCiz = function() {
       const aktifTbody = document.getElementById('operasyonTabloGövdesi');
       const kapananTbody = document.getElementById('operasyonKapananTabloGövdesi');
@@ -3857,11 +3889,21 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       aktifTbody.innerHTML = ''; 
       if(kapananTbody) kapananTbody.innerHTML = '';
       
-      let seciliYil = new Date().getFullYear().toString();
-      
+      const fmt2 = (num) => (parseFloat(num) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+      // Filtre Değerlerini Oku
+      const seciliYil = document.getElementById('op_filtre_yil') ? document.getElementById('op_filtre_yil').value : 'Tumu';
+      const seciliMod = document.getElementById('op_filtre_mod') ? document.getElementById('op_filtre_mod').value : 'Tumu';
+      const aramaMetni = document.getElementById('op_filtre_arama') ? document.getElementById('op_filtre_arama').value.toLowerCase().trim() : '';
+
       let totalCiroUSD = 0, totalCiroEUR = 0, totalGenelEUR = 0; 
-      let riskUSD = 0, riskEUR = 0, riskGenelEUR = 0; 
+      let riskUSD = 0, riskEUR = 0, riskGenelEUR = 0;
+      let bekleyenFtUSD = 0, bekleyenFtEUR = 0, bekleyenFtGenelEUR = 0;
       let toplamNalunGenelEUR = 0, toplamKomisyonGenelEUR = 0;
+
+      let aktifSayac = 0, kapananSayac = 0, faturaBekleyenSayac = 0, tahsilatBekleyenSayac = 0;
+      let modToplamlariEUR = { Denizyolu: 0, Karayolu: 0, Havayolu: 0 };
+      let modDosyaSayilari = { Denizyolu: 0, Karayolu: 0, Havayolu: 0 };
 
       let bekleyenTahsilatListesi = [];
       let ithalatciStats = {}; 
@@ -3871,12 +3913,25 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       let faturaBekleyenHtml = '';
       
       operasyonListesi.forEach(op => {
+          let opTarih = op.evTarih || op.cpaTarih || op.sevkTarihi || '-';
+          let opYil = opTarih !== '-' ? opTarih.split('-')[0] : '';
+          let opMod = op.tasimaTuru || 'Karayolu';
+
+          // Filtre Kontrolü
+          if (seciliYil !== 'Tumu' && opYil !== seciliYil) return;
+          if (seciliMod !== 'Tumu' && opMod !== seciliMod) return;
+          if (aramaMetni !== '') {
+              let birlesikMetin = `${op.firma || ''} ${op.nakliyeFirma || ''} ${op.evFaturaNo || ''} ${op.cpaFaturaNo || ''} ${op.bookingNo || ''} ${op.konteynerNo || ''} ${op.yukNo || ''} ${op.seferNo || ''} ${op.ucusNo || ''}`.toLowerCase();
+              if (!birlesikMetin.includes(aramaMetni)) return;
+          }
+
           let sembol = op.paraBirimi === 'USD' ? '$' : '€';
           let kur = parseFloat(op.kur) || (op.paraBirimi === 'USD' ? 0.92 : 1);
+          let nalunDoviz = parseFloat(op.nalunTutar) || 0;
           let totalTutar = parseFloat(op.totalTutar) || 0;
           let komisyonDoviz = parseFloat(op.komisyonTutar) || 0;
           let komisyonEUR = op.paraBirimi === 'USD' ? (komisyonDoviz * kur) : komisyonDoviz;
-          let nalunEUR = (parseFloat(op.nalunTutar) || 0) * (op.paraBirimi === 'USD' ? kur : 1);
+          let nalunEUR = op.paraBirimi === 'USD' ? (nalunDoviz * kur) : nalunDoviz;
 
           totalGenelEUR += komisyonEUR;
           if(op.paraBirimi === 'USD') totalCiroUSD += komisyonDoviz;
@@ -3885,52 +3940,72 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
           toplamNalunGenelEUR += nalunEUR;
           toplamKomisyonGenelEUR += komisyonEUR;
 
-          let musteri = op.firma || 'Bilinmeyen Müşteri';
-          let musteriKey = musteri + " (" + sembol + ")";
-          if(!ithalatciStats[musteriKey]) ithalatciStats[musteriKey] = { nalunDoviz: 0, komisyonDoviz: 0, nalunEUR: 0, komisyonEUR: 0, sembol: sembol };
-          ithalatciStats[musteriKey].nalunDoviz += (parseFloat(op.nalunTutar) || 0);
-          ithalatciStats[musteriKey].komisyonDoviz += komisyonDoviz;
-          ithalatciStats[musteriKey].nalunEUR += nalunEUR;
-          ithalatciStats[musteriKey].komisyonEUR += komisyonEUR;
+          if(modToplamlariEUR[opMod] !== undefined) {
+              modToplamlariEUR[opMod] += komisyonEUR;
+              modDosyaSayilari[opMod] += 1;
+          }
 
-          let nakliyeci = op.nakliyeFirma || 'Bilinmeyen Nakliyeci';
-          let nakliyeciKey = nakliyeci + " (" + sembol + ")";
-          if(!nakliyeciStats[nakliyeciKey]) nakliyeciStats[nakliyeciKey] = { isim: nakliyeci, odenenDoviz: 0, kazanilanDoviz: 0, odenenEUR: 0, kazanilanEUR: 0, sembol: sembol };
-          nakliyeciStats[nakliyeciKey].odenenDoviz += (parseFloat(op.nalunTutar) || 0);
-          nakliyeciStats[nakliyeciKey].kazanilanDoviz += komisyonDoviz;
-          nakliyeciStats[nakliyeciKey].odenenEUR += nalunEUR;
-          nakliyeciStats[nakliyeciKey].kazanilanEUR += komisyonEUR;
+          // İthalatçı (Müşteri) Konsolide İstatistik (EUR Bazında Birleştirilmiş)
+          let musteri = (op.firma || 'Bilinmeyen Müşteri').trim();
+          if(!ithalatciStats[musteri]) ithalatciStats[musteri] = { dosya: 0, nalunEUR: 0, komisyonEUR: 0, usdKom: 0, eurKom: 0 };
+          ithalatciStats[musteri].dosya += 1;
+          ithalatciStats[musteri].nalunEUR += nalunEUR;
+          ithalatciStats[musteri].komisyonEUR += komisyonEUR;
+          if(op.paraBirimi === 'USD') ithalatciStats[musteri].usdKom += komisyonDoviz; else ithalatciStats[musteri].eurKom += komisyonDoviz;
 
-          let opTarih = op.evTarih || op.cpaTarih || op.sevkTarihi || '-';
+          // Nakliyeci Konsolide İstatistik
+          let nakliyeci = (op.nakliyeFirma || 'Bilinmeyen Nakliyeci').trim();
+          if(!nakliyeciStats[nakliyeci]) nakliyeciStats[nakliyeci] = { dosya: 0, odenenEUR: 0, kazanilanEUR: 0, usdNavlun: 0, eurNavlun: 0, usdKom: 0, eurKom: 0 };
+          nakliyeciStats[nakliyeci].dosya += 1;
+          nakliyeciStats[nakliyeci].odenenEUR += nalunEUR;
+          nakliyeciStats[nakliyeci].kazanilanEUR += komisyonEUR;
+          if(op.paraBirimi === 'USD') { nakliyeciStats[nakliyeci].usdNavlun += nalunDoviz; nakliyeciStats[nakliyeci].usdKom += komisyonDoviz; }
+          else { nakliyeciStats[nakliyeci].eurNavlun += nalunDoviz; nakliyeciStats[nakliyeci].eurKom += komisyonDoviz; }
+
+          // Aylık Mod İstatistiği
           if(opTarih !== '-') {
               let [y, m] = opTarih.split('-');
               let donem = `${y}-${m}`;
-              if(y === seciliYil) {
-                  if(!aylikModStats[donem]) aylikModStats[donem] = {toplam:0, Denizyolu:0, Karayolu:0, Havayolu:0};
-                  aylikModStats[donem].toplam += komisyonEUR;
-                  if(aylikModStats[donem][op.tasimaTuru] !== undefined) {
-                      aylikModStats[donem][op.tasimaTuru] += komisyonEUR;
-                  }
-              }
+              if(!aylikModStats[donem]) aylikModStats[donem] = {toplam:0, Denizyolu:0, Karayolu:0, Havayolu:0, adet:0};
+              aylikModStats[donem].toplam += komisyonEUR;
+              aylikModStats[donem].adet += 1;
+              if(aylikModStats[donem][opMod] !== undefined) aylikModStats[donem][opMod] += komisyonEUR;
           }
+
+          let modRozetCls = opMod === 'Denizyolu' ? 'mod-badge-deniz' : (opMod === 'Havayolu' ? 'mod-badge-hava' : 'mod-badge-kara');
+          let modIkonCls = opMod === 'Denizyolu' ? 'fa-ship' : (opMod === 'Havayolu' ? 'fa-plane' : 'fa-truck');
+          let modBadgeHtml = `<span class="badge rounded-pill px-2 py-1 fw-semibold ${modRozetCls}" style="font-size:0.68rem;"><i class="fas ${modIkonCls} me-1"></i>${opMod}</span>`;
 
           let faturaNoVal = op.evFaturaNo || op.cpaFaturaNo || '';
           if(!op.tahsilEdildi) {
+              aktifSayac++;
               if (!faturaNoVal || faturaNoVal.trim() === '' || faturaNoVal.trim() === '-') {
-                  let eurEk = op.paraBirimi === 'USD' ? `<br><small class="text-primary fw-bold">(${komisyonEUR.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
+                  faturaBekleyenSayac++;
+                  bekleyenFtGenelEUR += komisyonEUR;
+                  if(op.paraBirimi === 'USD') bekleyenFtUSD += komisyonDoviz; else bekleyenFtEUR += komisyonDoviz;
+
+                  let eurEk = op.paraBirimi === 'USD' ? `<div class="text-primary fw-semibold" style="font-size:10.5px;">≈ ${fmt2(komisyonEUR)} €</div>` : '';
                   faturaBekleyenHtml += `
                       <tr>
-                          <td class="text-truncate fw-bold" style="max-width:120px;">${op.firma}</td>
-                          <td>${op.sevkTarihi ? op.sevkTarihi.split('-').reverse().join('.') : '-'}</td>
-                          <td class="text-end fw-bold text-success">${komisyonDoviz.toLocaleString('en-US',{minimumFractionDigits:2})} ${sembol}${eurEk}</td>
-                          <td class="text-end"><button class="btn btn-sm btn-primary py-0" style="font-size:10px;" onclick="operasyonFaturaKes('${op.id}')"><i class="fas fa-file-invoice"></i> İhracat Ft. Kes</button></td>
+                          <td>
+                              <div class="fw-bold text-dark text-truncate" style="max-width:145px;" title="${op.firma}">${op.firma || '-'}</div>
+                              <small class="text-muted">${nakliyeci}</small>
+                          </td>
+                          <td>${modBadgeHtml}</td>
+                          <td class="text-secondary">${op.sevkTarihi ? op.sevkTarihi.split('-').reverse().join('.') : '-'}</td>
+                          <td class="text-end fw-bold text-success text-nowrap">${fmt2(komisyonDoviz)} ${sembol}${eurEk}</td>
+                          <td class="text-end"><button class="btn btn-sm btn-primary py-1 px-2 shadow-sm text-nowrap" style="font-size:10.5px;" onclick="operasyonFaturaKes('${op.id}')"><i class="fas fa-file-invoice me-1"></i>İhracat Ft. Kes</button></td>
                       </tr>`;
               } else {
+                  tahsilatBekleyenSayac++;
                   riskGenelEUR += komisyonEUR;
                   if(op.paraBirimi === 'USD') riskUSD += komisyonDoviz;
                   else riskEUR += komisyonDoviz;
                   
                   bekleyenTahsilatListesi.push({
+                      id: op.id,
+                      faturaNo: faturaNoVal,
+                      tarih: opTarih,
                       nakliyeci: nakliyeci,
                       musteri: musteri,
                       tutar: komisyonDoviz, 
@@ -3938,113 +4013,218 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                       eurTutar: komisyonEUR
                   });
                   
-                  if(!firmaBorcStats[nakliyeciKey]) firmaBorcStats[nakliyeciKey] = { isim: nakliyeci, dosyaSayisi: 0, tutar: 0, eurTutar: 0, sembol: sembol };
-                  firmaBorcStats[nakliyeciKey].dosyaSayisi += 1;
-                  firmaBorcStats[nakliyeciKey].tutar += komisyonDoviz; 
-                  firmaBorcStats[nakliyeciKey].eurTutar += komisyonEUR;
+                  if(!firmaBorcStats[nakliyeci]) firmaBorcStats[nakliyeci] = { isim: nakliyeci, dosyaSayisi: 0, eurTutar: 0, usdTutar: 0, eurSaf: 0 };
+                  firmaBorcStats[nakliyeci].dosyaSayisi += 1;
+                  firmaBorcStats[nakliyeci].eurTutar += komisyonEUR;
+                  if(op.paraBirimi === 'USD') firmaBorcStats[nakliyeci].usdTutar += komisyonDoviz;
+                  else firmaBorcStats[nakliyeci].eurSaf += komisyonDoviz;
               }
+          } else {
+              kapananSayac++;
           }
 
-          let fBul = null;
-          if (faturaNoVal && faturaNoVal.trim() !== '') {
-              fBul = faturaListesi.find(f => f.faturaNo === faturaNoVal);
-          }
+          let fBul = (faturaNoVal && faturaNoVal.trim() !== '') ? faturaListesi.find(f => f.faturaNo === faturaNoVal) : null;
           let faturaLinkHtml = fBul 
-              ? `<a href="#" onclick="sayfaYukle('faturalar'); setTimeout(() => faturaDuzenleAc('${fBul.id}'), 250); return false;" class="text-primary fw-bold text-decoration-underline" title="Hizmet İhracatı Faturasını Aç">${faturaNoVal}</a>` 
-              : (faturaNoVal ? `<span class="text-dark fw-medium">${faturaNoVal}</span>` : `<button class="btn btn-sm btn-outline-primary py-0" style="font-size:10px;" onclick="operasyonFaturaKes('${op.id}')"><i class="fas fa-plus"></i> Ft. Kes</button>`);
+              ? `<a href="#" onclick="sayfaYukle('faturalar'); setTimeout(() => faturaDuzenleAc('${fBul.id}'), 250); return false;" class="badge bg-primary-subtle text-primary border border-primary-subtle text-decoration-none fw-bold px-2 py-1" title="Hizmet İhracatı Faturasını Aç">#${faturaNoVal}</a>` 
+              : (faturaNoVal ? `<span class="badge bg-light text-dark border fw-bold px-2 py-1">#${faturaNoVal}</span>` : `<button class="btn btn-sm btn-outline-warning text-dark py-0 px-2 fw-bold" style="font-size:10.5px;" onclick="operasyonFaturaKes('${op.id}')"><i class="fas fa-plus me-1"></i>Ft. Kes</button>`);
 
-          let ikon = op.tasimaTuru === 'Denizyolu' ? '<i class="fas fa-ship text-primary" title="Deniz"></i>' : (op.tasimaTuru === 'Havayolu' ? '<i class="fas fa-plane text-info" title="Hava"></i>' : '<i class="fas fa-truck text-secondary" title="Kara"></i>');
-          let tasimaOzet = op.tasimaTuru === 'Denizyolu' ? (op.bookingNo || op.konteynerNo || op.gemiAdi || '-') : (op.tasimaTuru === 'Havayolu' ? (op.ucusNo || '-') : ((op.yukNo || '') + ' ' + (op.seferNo || '')));
-          let yuzdeDeger = op.nalunTutar > 0 ? (op.komisyonTutar / op.nalunTutar) * 100 : 0;
-          let durumBadge = op.tahsilEdildi ? '<span class="badge bg-success"><i class="fas fa-check"></i> Kapandı</span>' : '<span class="badge bg-warning text-dark">Bekliyor</span>';
+          let tasimaOzet = opMod === 'Denizyolu' ? (op.konteynerNo || op.bookingNo || op.gemiAdi || '-') : (opMod === 'Havayolu' ? (op.ucusNo || '-') : ([op.yukNo, op.seferNo].filter(Boolean).join(' / ') || '-'));
+          let yuzdeDeger = nalunDoviz > 0 ? (komisyonDoviz / nalunDoviz) * 100 : 0;
+
+          let hizliKapatBtn = op.tahsilEdildi
+              ? `<button class="btn btn-sm btn-outline-warning py-0 px-1.5 me-1" title="Tekrar Aktif Listeye Al" onclick="operasyonHizliDurumDegistir('${op.id}', false)"><i class="fas fa-rotate-left"></i></button>`
+              : `<button class="btn btn-sm btn-outline-success py-0 px-1.5 me-1" title="Tahsil Edildi Olarak Kapat" onclick="operasyonHizliDurumDegistir('${op.id}', true)"><i class="fas fa-check"></i></button>`;
 
           let tr = `
               <tr>
-                  <td>${opTarih !== '-' ? opTarih.split('-').reverse().join('.') : '-'}</td>
+                  <td class="text-nowrap fw-medium">${opTarih !== '-' ? opTarih.split('-').reverse().join('.') : '-'}</td>
                   <td>${faturaLinkHtml}</td>
-                  <td>${ikon} ${op.tasimaTuru || 'Karayolu'}</td>
-                  <td><small class="text-muted">${tasimaOzet}</small></td>
-                  <td class="fw-bold text-dark text-truncate" style="max-width: 130px;" title="${op.firma}">${op.firma || '-'}</td>
-                  <td class="text-truncate text-secondary" style="max-width: 110px;">${op.nakliyeFirma || '-'}</td>
-                  <td class="text-end">${op.nalunTutar ? op.nalunTutar.toLocaleString('en-US',{minimumFractionDigits:2}) : '0.00'} ${sembol}</td>
-                  <td class="text-end text-success fw-bold">${op.komisyonTutar ? op.komisyonTutar.toLocaleString('en-US',{minimumFractionDigits:2}) : '0.00'} ${sembol}</td>
-                  <td class="text-end fw-bold">${totalTutar.toLocaleString('en-US',{minimumFractionDigits:2})} ${sembol}</td>
-                  <td class="text-end fw-bold text-primary">${komisyonEUR.toLocaleString('en-US',{minimumFractionDigits:2})} €</td>
-                  ${op.tahsilEdildi ? `<td class="text-center">${durumBadge}</td>` : `<td class="text-center text-success fw-bold">%${yuzdeDeger.toFixed(0)}</td>`}
-                  <td class="text-center">
-                      <button class="btn btn-sm btn-outline-success py-0 me-1" title="Özet / PDF" onclick="operasyonOzetAc('${op.id}')"><i class="fab fa-whatsapp"></i></button>
-                      <button class="btn btn-sm btn-outline-primary py-0 me-1" title="Düzenle" onclick="operasyonDuzenleAc('${op.id}')"><i class="fas fa-edit"></i></button>
-                      <button class="btn btn-sm btn-outline-danger py-0" title="Sil" onclick="operasyonSil('${op.id}')"><i class="fas fa-trash"></i></button>
+                  <td>${modBadgeHtml}</td>
+                  <td><span class="font-monospace text-secondary" style="font-size:0.72rem;">${tasimaOzet}</span></td>
+                  <td>
+                      <div class="fw-bold text-dark text-truncate" style="max-width: 150px;" title="${op.firma}">${op.firma || '-'}</div>
+                      ${op.adres ? `<small class="text-muted d-block text-truncate" style="max-width:150px; font-size:10px;">${op.adres}</small>` : ''}
                   </td>
-              </tr>
-          `;
+                  <td class="text-truncate fw-medium text-secondary" style="max-width: 115px;">${op.nakliyeFirma || '-'}</td>
+                  <td class="text-end text-nowrap text-muted">${fmt2(nalunDoviz)} ${sembol}</td>
+                  <td class="text-end text-nowrap text-success fw-bold">${fmt2(komisyonDoviz)} ${sembol}</td>
+                  <td class="text-end text-nowrap fw-semibold">${fmt2(totalTutar)} ${sembol}</td>
+                  <td class="text-end text-nowrap fw-bold text-primary">${fmt2(komisyonEUR)} €</td>
+                  ${op.tahsilEdildi 
+                      ? `<td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-check-circle me-1"></i>Tahsil Edildi</span></td>` 
+                      : `<td class="text-center"><span class="badge bg-light text-success border fw-bold">%${yuzdeDeger.toFixed(0)}</span></td>`}
+                  <td class="text-end text-nowrap">
+                      ${hizliKapatBtn}
+                      <button class="btn btn-sm btn-outline-info py-0 px-1.5 me-1" title="Operasyon Özeti / PDF" onclick="operasyonOzetAc('${op.id}')"><i class="fas fa-file-alt"></i></button>
+                      <button class="btn btn-sm btn-outline-primary py-0 px-1.5 me-1" title="Düzenle" onclick="operasyonDuzenleAc('${op.id}')"><i class="fas fa-edit"></i></button>
+                      <button class="btn btn-sm btn-outline-danger py-0 px-1.5" title="Sil" onclick="operasyonSil('${op.id}')"><i class="fas fa-trash"></i></button>
+                  </td>
+              </tr>`;
           
           if(op.tahsilEdildi) { if(kapananTbody) kapananTbody.innerHTML += tr; } 
           else { aktifTbody.innerHTML += tr; }
       });
 
-      if(aktifTbody.innerHTML === '') aktifTbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Bekleyen aktif operasyon bulunmuyor.</td></tr>';
-      if(kapananTbody && kapananTbody.innerHTML === '') kapananTbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Kapanmış operasyon kaydı bulunmuyor.</td></tr>';
+      if(aktifTbody.innerHTML === '') aktifTbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Seçili kriterlere uygun aktif/bekleyen operasyon bulunmuyor.</td></tr>';
+      if(kapananTbody && kapananTbody.innerHTML === '') kapananTbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Seçili kriterlere uygun kapanmış operasyon bulunmuyor.</td></tr>';
 
+      // Sekme Sayaç Rozetlerini Güncelle
+      let toplamDosya = aktifSayac + kapananSayac;
+      if(document.getElementById('op_badge_aktif')) document.getElementById('op_badge_aktif').innerText = aktifSayac;
+      if(document.getElementById('op_badge_kapali')) document.getElementById('op_badge_kapali').innerText = kapananSayac;
+      if(document.getElementById('op_badge_ft_bekleyen')) document.getElementById('op_badge_ft_bekleyen').innerText = faturaBekleyenSayac;
+      if(document.getElementById('op_badge_risk_adet')) document.getElementById('op_badge_risk_adet').innerText = tahsilatBekleyenSayac;
+
+      // 4 Üst Yönetim KPI Kartını Güncelle (Tam 2 Ondalık Basamak)
       let genelKarlilik = toplamNalunGenelEUR > 0 ? (toplamKomisyonGenelEUR / toplamNalunGenelEUR) * 100 : 0;
+      if(document.getElementById('lt_ciro_eur')) document.getElementById('lt_ciro_eur').innerText = fmt2(totalGenelEUR) + ' €';
+      if(document.getElementById('lt_ciro_detay')) document.getElementById('lt_ciro_detay').innerText = `${fmt2(totalCiroEUR)} €  +  ${fmt2(totalCiroUSD)} $`;
       
-      if(document.getElementById('lt_ciro_eur')) document.getElementById('lt_ciro_eur').innerText = totalGenelEUR.toLocaleString('en-US',{minimumFractionDigits:2}) + ' €';
-      if(document.getElementById('lt_ciro_detay')) document.getElementById('lt_ciro_detay').innerText = `${totalCiroEUR.toLocaleString('en-US',{minimumFractionDigits:2})} € + ${totalCiroUSD.toLocaleString('en-US',{minimumFractionDigits:2})} $`;
-      
-      if(document.getElementById('lt_risk_doviz')) document.getElementById('lt_risk_doviz').innerText = riskEUR.toLocaleString('en-US',{minimumFractionDigits:2}) + ' € / ' + riskUSD.toLocaleString('en-US',{minimumFractionDigits:2}) + ' $';
-      if(document.getElementById('lt_risk_eur')) document.getElementById('lt_risk_eur').innerText = riskGenelEUR.toLocaleString('en-US',{minimumFractionDigits:2}) + ' € (Toplam Karşılık)';
-      if(document.getElementById('lt_karlilik')) document.getElementById('lt_karlilik').innerText = '%' + genelKarlilik.toFixed(1);
+      if(document.getElementById('lt_risk_eur')) document.getElementById('lt_risk_eur').innerText = fmt2(riskGenelEUR) + ' €';
+      if(document.getElementById('lt_risk_doviz')) document.getElementById('lt_risk_doviz').innerText = `${fmt2(riskEUR)} €  |  ${fmt2(riskUSD)} $ (${tahsilatBekleyenSayac} Fatura)`;
 
+      if(document.getElementById('lt_bekleyen_ft_eur')) document.getElementById('lt_bekleyen_ft_eur').innerText = fmt2(bekleyenFtGenelEUR) + ' €';
+      if(document.getElementById('lt_bekleyen_ft_detay')) document.getElementById('lt_bekleyen_ft_detay').innerText = `${faturaBekleyenSayac} Sefer Fatura Bekliyor`;
+
+      if(document.getElementById('lt_karlilik')) document.getElementById('lt_karlilik').innerText = '%' + genelKarlilik.toFixed(1);
+      if(document.getElementById('lt_dosya_ozet')) document.getElementById('lt_dosya_ozet').innerText = `Toplam ${toplamDosya} Sefer (${aktifSayac} Açık / ${kapananSayac} Kapalı)`;
+
+      // 1. Tablo: Bekleyen Tahsilat Detayları
       let bekleyenHtml = '';
       bekleyenTahsilatListesi.sort((a,b) => b.eurTutar - a.eurTutar).forEach(b => {
-          let eurEk = b.birim === '$' ? `<br><small class="text-primary fw-bold">(${b.eurTutar.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
-          bekleyenHtml += `<tr><td class="text-truncate" style="max-width:100px;">${b.nakliyeci}</td><td class="text-truncate fw-bold" style="max-width:120px;">${b.musteri}</td><td class="text-end fw-bold text-danger">${b.tutar.toLocaleString('en-US',{minimumFractionDigits:2})} ${b.birim}${eurEk}</td></tr>`;
+          let eurEk = b.birim === '$' ? `<div class="text-primary fw-semibold" style="font-size:10.5px;">≈ ${fmt2(b.eurTutar)} €</div>` : '';
+          bekleyenHtml += `
+          <tr>
+              <td><span class="badge bg-light text-dark border font-monospace">#${b.faturaNo}</span></td>
+              <td class="fw-semibold text-secondary">${b.nakliyeci}</td>
+              <td class="fw-bold text-dark text-truncate" style="max-width:140px;" title="${b.musteri}">${b.musteri}</td>
+              <td class="text-end fw-bold text-danger text-nowrap">${fmt2(b.tutar)} ${b.birim}${eurEk}</td>
+              <td class="text-end"><button class="btn btn-sm btn-outline-success py-0 px-2" style="font-size:10px;" onclick="operasyonHizliDurumDegistir('${b.id}', true)" title="Tahsil Edildi İşaretle"><i class="fas fa-check"></i></button></td>
+          </tr>`;
       });
-      if(document.getElementById('lt_bekleyen_detay')) document.getElementById('lt_bekleyen_detay').innerHTML = bekleyenHtml || '<tr><td colspan="3" class="text-center text-muted">Tahsilat riski yok.</td></tr>';
+      if(document.getElementById('lt_bekleyen_detay')) document.getElementById('lt_bekleyen_detay').innerHTML = bekleyenHtml || '<tr><td colspan="5" class="text-center text-muted py-4"><i class="fas fa-shield-alt text-success me-1"></i> Faturası kesilmiş açık tahsilat riski bulunmuyor.</td></tr>';
 
+      // 2. Tablo: Firmaya Göre Borç Yükü Dağılımı
       let borcHtml = '';
-      let maxBorc = Math.max(...Object.values(firmaBorcStats).map(x => x.tutar), 1);
-      Object.values(firmaBorcStats).sort((a,b) => b.tutar - a.tutar).forEach(v => {
-          let yuzde = (v.tutar / maxBorc) * 100;
-          let eurEk = v.sembol === '$' ? `<br><small class="text-primary fw-bold">(${v.eurTutar.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
+      let maxBorcEur = Math.max(...Object.values(firmaBorcStats).map(x => x.eurTutar), 1);
+      Object.values(firmaBorcStats).sort((a,b) => b.eurTutar - a.eurTutar).forEach(v => {
+          let yuzde = (v.eurTutar / maxBorcEur) * 100;
+          let dovizAciklama = [v.eurSaf > 0 ? `${fmt2(v.eurSaf)} €` : '', v.usdTutar > 0 ? `${fmt2(v.usdTutar)} $` : ''].filter(Boolean).join(' + ');
           borcHtml += `
               <tr>
-                  <td class="fw-bold text-dark border-0 pb-2" style="width: 45%;">
-                      ${v.isim}
-                      <div class="progress mt-1" style="height: 6px; background-color: #f1f5f9; border-radius:10px;">
-                          <div class="progress-bar rounded-pill" role="progressbar" style="width: ${yuzde}%; background-color: #ef4444;"></div>
+                  <td class="py-2.5" style="width: 55%;">
+                      <div class="d-flex justify-content-between align-items-center mb-1">
+                          <span class="fw-bold text-dark">${v.isim}</span>
+                          <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:10px;">${v.dosyaSayisi} Açık Dosya</span>
+                      </div>
+                      <div class="progress" style="height: 6px; background-color: #f1f5f9;">
+                          <div class="progress-bar bg-danger rounded-pill" role="progressbar" style="width: ${yuzde}%;"></div>
                       </div>
                   </td>
-                  <td class="text-muted fw-bold border-0 pb-2" style="width: 25%; font-size:11px;">${v.dosyaSayisi} Dosya</td>
-                  <td class="text-end text-danger fw-bold border-0 pb-2" style="width: 30%; font-size:0.85rem;">${v.tutar.toLocaleString('en-US',{minimumFractionDigits:2})} ${v.sembol}${eurEk}</td>
-              </tr>
-          `;
+                  <td class="text-end align-middle py-2.5 text-nowrap">
+                      <div class="fw-bold text-danger" style="font-size:0.88rem;">${fmt2(v.eurTutar)} €</div>
+                      <small class="text-muted" style="font-size:10.5px;">${dovizAciklama}</small>
+                  </td>
+              </tr>`;
       });
-      if(document.getElementById('lt_firma_borc_durumu')) document.getElementById('lt_firma_borc_durumu').innerHTML = borcHtml || '<tr><td colspan="3" class="text-center text-muted py-3">Aktif borç kaydı bulunmuyor.</td></tr>';
+      if(document.getElementById('lt_firma_borc_durumu')) document.getElementById('lt_firma_borc_durumu').innerHTML = borcHtml || '<tr><td colspan="2" class="text-center text-muted py-4">Aktif borç kaydı bulunmuyor.</td></tr>';
 
+      // 3. Tablo: Fatura Bekleyenler
+      if(document.getElementById('lt_fatura_bekleyen')) document.getElementById('lt_fatura_bekleyen').innerHTML = faturaBekleyenHtml || '<tr><td colspan="5" class="text-center text-muted py-4"><i class="fas fa-check-circle text-success me-1"></i> Fatura bekleyen sevkiyat bulunmuyor.</td></tr>';
+
+      // 4. Tablo: İthalatçı (Müşteri) Performans Özeti
       let musteriHtml = '';
       Object.entries(ithalatciStats).sort((a,b) => b[1].komisyonEUR - a[1].komisyonEUR).forEach(([isim, veri]) => {
-          let nalunEurEk = veri.sembol === '$' ? `<br><small class="text-muted">(${veri.nalunEUR.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
-          let komEurEk = veri.sembol === '$' ? `<br><small class="text-primary fw-bold">(${veri.komisyonEUR.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
-          musteriHtml += `<tr><td class="fw-bold">${isim.split(' (')[0]}</td><td class="text-end">${veri.nalunDoviz.toLocaleString('en-US',{minimumFractionDigits:2})} ${veri.sembol}${nalunEurEk}</td><td class="text-end text-success fw-bold">${veri.komisyonDoviz.toLocaleString('en-US',{minimumFractionDigits:2})} ${veri.sembol}${komEurEk}</td></tr>`;
+          let marj = veri.nalunEUR > 0 ? ((veri.komisyonEUR / veri.nalunEUR) * 100).toFixed(1) : '0.0';
+          musteriHtml += `
+          <tr>
+              <td>
+                  <div class="fw-bold text-dark">${isim}</div>
+                  <small class="text-muted">${veri.dosya} Sevkiyat</small>
+              </td>
+              <td class="text-end text-secondary text-nowrap">${fmt2(veri.nalunEUR)} €</td>
+              <td class="text-end text-success fw-bold text-nowrap">${fmt2(veri.komisyonEUR)} €</td>
+              <td class="text-end"><span class="badge bg-success-subtle text-success border">%+${marj}</span></td>
+          </tr>`;
       });
-      if(document.getElementById('lt_ithalatci_ozet')) document.getElementById('lt_ithalatci_ozet').innerHTML = musteriHtml || '<tr><td colspan="3">Veri yok.</td></tr>';
+      if(document.getElementById('lt_ithalatci_ozet')) document.getElementById('lt_ithalatci_ozet').innerHTML = musteriHtml || '<tr><td colspan="4" class="text-center text-muted py-3">Veri yok.</td></tr>';
 
+      // 5. Tablo: Nakliyeci Performans Özeti
       let nakliyeciHtml = '';
-      Object.values(nakliyeciStats).sort((a,b) => b.kazanilanEUR - a.kazanilanEUR).forEach(veri => {
-          let odenenEurEk = veri.sembol === '$' ? `<br><small class="text-muted">(${veri.odenenEUR.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
-          let kazEurEk = veri.sembol === '$' ? `<br><small class="text-primary fw-bold">(${veri.kazanilanEUR.toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2})} €)</small>` : '';
-          nakliyeciHtml += `<tr><td class="fw-bold">${veri.isim}</td><td class="text-end">${veri.odenenDoviz.toLocaleString('en-US',{minimumFractionDigits:2})} ${veri.sembol}${odenenEurEk}</td><td class="text-end text-success fw-bold">${veri.kazanilanDoviz.toLocaleString('en-US',{minimumFractionDigits:2})} ${veri.sembol}${kazEurEk}</td></tr>`;
+      Object.entries(nakliyeciStats).sort((a,b) => b[1].kazanilanEUR - a[1].kazanilanEUR).forEach(([isim, veri]) => {
+          let dovizDetay = [veri.eurKom > 0 ? `${fmt2(veri.eurKom)} €` : '', veri.usdKom > 0 ? `${fmt2(veri.usdKom)} $` : ''].filter(Boolean).join(' + ');
+          nakliyeciHtml += `
+          <tr>
+              <td>
+                  <div class="fw-bold text-dark">${isim}</div>
+                  <small class="text-muted">${veri.dosya} Sevkiyat</small>
+              </td>
+              <td class="text-end text-secondary text-nowrap">${fmt2(veri.odenenEUR)} €</td>
+              <td class="text-end text-nowrap">
+                  <div class="fw-bold text-success">${fmt2(veri.kazanilanEUR)} €</div>
+                  <small class="text-muted" style="font-size:10px;">${dovizDetay}</small>
+              </td>
+          </tr>`;
       });
-      if(document.getElementById('lt_nakliyeci_ozet')) document.getElementById('lt_nakliyeci_ozet').innerHTML = nakliyeciHtml || '<tr><td colspan="3">Veri yok.</td></tr>';
+      if(document.getElementById('lt_nakliyeci_ozet')) document.getElementById('lt_nakliyeci_ozet').innerHTML = nakliyeciHtml || '<tr><td colspan="3" class="text-center text-muted py-3">Veri yok.</td></tr>';
 
+      // 6. Tablo: Modlara Göre Aylık Ciro Dağılımı (2 Ondalık Basamak Düzeltmeli)
       let modCiroHtml = '';
-      Object.keys(aylikModStats).sort().reverse().forEach(donem => {
+      let siraliDonemler = Object.keys(aylikModStats).sort();
+      siraliDonemler.slice().reverse().forEach(donem => {
           let d = aylikModStats[donem];
-          modCiroHtml += `<tr><td class="fw-bold">${donem}</td><td class="text-end fw-bold text-dark">${d.toplam.toLocaleString('en-US',{minimumFractionDigits:2})} €</td><td class="text-end text-primary">${d.Denizyolu.toLocaleString('en-US',{minimumFractionDigits:2})} €</td><td class="text-end text-secondary">${d.Karayolu.toLocaleString('en-US',{minimumFractionDigits:2})} €</td><td class="text-end text-info">${d.Havayolu.toLocaleString('en-US',{minimumFractionDigits:2})} €</td></tr>`;
+          modCiroHtml += `
+          <tr>
+              <td class="fw-bold text-dark">${donem} <small class="text-muted fw-normal">(${d.adet} Sefer)</small></td>
+              <td class="text-end fw-bold text-dark text-nowrap">${fmt2(d.toplam)} €</td>
+              <td class="text-end text-primary fw-semibold text-nowrap">${fmt2(d.Denizyolu)} €</td>
+              <td class="text-end text-secondary fw-semibold text-nowrap">${fmt2(d.Karayolu)} €</td>
+              <td class="text-end text-info fw-semibold text-nowrap">${fmt2(d.Havayolu)} €</td>
+          </tr>`;
       });
-      if(document.getElementById('lt_aylik_mod_ciro')) document.getElementById('lt_aylik_mod_ciro').innerHTML = modCiroHtml || '<tr><td colspan="5">Aylık sefer kaydı bulunmuyor.</td></tr>';
-      if(document.getElementById('lt_fatura_bekleyen')) document.getElementById('lt_fatura_bekleyen').innerHTML = faturaBekleyenHtml || '<tr><td colspan="4" class="text-center text-muted">Fatura bekleyen operasyon yok.</td></tr>';
+      if(document.getElementById('lt_aylik_mod_ciro')) document.getElementById('lt_aylik_mod_ciro').innerHTML = modCiroHtml || '<tr><td colspan="5" class="text-center text-muted py-3">Aylık sefer kaydı bulunmuyor.</td></tr>';
+
+      // --- OPERASYON GRAFİKLERİ (CHART.JS) ---
+      let ctxMod = document.getElementById('opModChart');
+      if(ctxMod) {
+          if(window.opModChartInstance) window.opModChartInstance.destroy();
+          window.opModChartInstance = new Chart(ctxMod, {
+              type: 'doughnut',
+              data: {
+                  labels: [`Denizyolu (${modDosyaSayilari.Denizyolu})`, `Karayolu (${modDosyaSayilari.Karayolu})`, `Havayolu (${modDosyaSayilari.Havayolu})`],
+                  datasets: [{
+                      data: [modToplamlariEUR.Denizyolu, modToplamlariEUR.Karayolu, modToplamlariEUR.Havayolu],
+                      backgroundColor: ['#2563eb', '#475569', '#06b6d4'],
+                      borderWidth: 0
+                  }]
+              },
+              options: {
+                  responsive: true, maintainAspectRatio: false, cutout: '68%',
+                  plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10.5, weight: '600' } } } }
+              }
+          });
+      }
+
+      let ctxAylik = document.getElementById('opMonthlyChart');
+      if(ctxAylik) {
+          if(window.opMonthlyChartInstance) window.opMonthlyChartInstance.destroy();
+          window.opMonthlyChartInstance = new Chart(ctxAylik, {
+              type: 'bar',
+              data: {
+                  labels: siraliDonemler.length > 0 ? siraliDonemler : ['Veri Yok'],
+                  datasets: [
+                      { label: 'Denizyolu (€)', data: siraliDonemler.map(k => aylikModStats[k].Denizyolu), backgroundColor: '#2563eb', borderRadius: 4 },
+                      { label: 'Karayolu (€)', data: siraliDonemler.map(k => aylikModStats[k].Karayolu), backgroundColor: '#64748b', borderRadius: 4 },
+                      { label: 'Havayolu (€)', data: siraliDonemler.map(k => aylikModStats[k].Havayolu), backgroundColor: '#06b6d4', borderRadius: 4 }
+                  ]
+              },
+              options: {
+                  responsive: true, maintainAspectRatio: false,
+                  plugins: { legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10.5, weight: '600' } } } },
+                  scales: { x: { stacked: true, ticks: { font: { size: 10 } } }, y: { stacked: true, beginAtZero: true, ticks: { font: { size: 10 } } } }
+              }
+          });
+      }
   };
 
   window.operasyonDuzenleAc = function(id) {
@@ -5689,135 +5869,253 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
         }
 
         else if(sayfa === 'operasyon') {
+            let buYil = new Date().getFullYear();
             mainContent.innerHTML = `
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <!-- ÜST KURUMSAL BAŞLIK & AKSİYON BARI -->
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
                     <div>
-                        <h4 class="mb-0 text-dark fw-bold" style="letter-spacing: -0.5px;"><i class="fas fa-truck text-primary me-2"></i>Operasyon ve Lojistik Yönetimi</h4>
-                        <span class="text-muted small">Sevkiyat dosyaları, navlun-komisyon hesaplamaları ve Hizmet İhracatı entegrasyonu.</span>
+                        <h3 class="mb-0 text-dark fw-bold" style="letter-spacing: -0.5px;">
+                            <i class="fas fa-compass text-primary me-2"></i>Operasyon & Lojistik Kontrol Kulesi
+                        </h3>
+                        <small class="text-muted">Uluslararası taşımacılık dosyaları, navlun-komisyon analitiği ve Hizmet İhracatı fatura entegrasyonu</small>
                     </div>
-                    <button class="btn btn-primary btn-sm shadow-sm px-3 rounded fw-bold" onclick="window.operasyonEkleAc()">
-                        <i class="fas fa-plus me-1"></i> Yeni Sevkiyat Ekle
-                    </button>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-secondary shadow-sm px-3 fw-semibold" onclick="window.print()">
+                            <i class="fas fa-print me-1"></i> Rapor Yazdır
+                        </button>
+                        <button class="btn btn-primary shadow-sm px-3 py-2 fw-bold" onclick="window.operasyonEkleAc()">
+                            <i class="fas fa-plus-circle me-1"></i> Yeni Sevkiyat Dosyası Aç
+                        </button>
+                    </div>
                 </div>
 
-                <!-- SEKMELER -->
-                <div class="d-print-none mb-3">
-                    <ul class="nav custom-tabs mb-0 shadow-sm" role="tablist">
+                <!-- MODERN SEKME & CANLI FİLTRE BARI -->
+                <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-2 mb-3 d-print-none">
+                    <ul class="nav op-nav-pills shadow-sm" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#op-analiz" type="button">
-                                <i class="fas fa-chart-pie me-1"></i>Yönetim Raporu
+                                <i class="fas fa-chart-pie me-1.5"></i>Yönetim & Analiz Raporu
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link" data-bs-toggle="tab" data-bs-target="#op-liste-aktif" type="button">
-                                <i class="fas fa-list text-primary me-1"></i>Aktif / Bekleyen Seferler
+                                <i class="fas fa-clock me-1.5 text-warning"></i>Aktif / Bekleyen Seferler
+                                <span class="badge bg-warning text-dark rounded-pill ms-1" id="op_badge_aktif">0</span>
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link" data-bs-toggle="tab" data-bs-target="#op-liste-kapali" type="button">
-                                <i class="fas fa-check-double text-success me-1"></i>Geçmiş (Kapanan) Seferler
+                                <i class="fas fa-check-double me-1.5 text-success"></i>Kapanan (Tahsil Edilen) Seferler
+                                <span class="badge bg-success text-white rounded-pill ms-1" id="op_badge_kapali">0</span>
                             </button>
                         </li>
                     </ul>
+
+                    <!-- HIZLI FİLTRELEME ÇUBUĞU -->
+                    <div class="d-flex flex-wrap gap-2 bg-white p-1.5 px-2 rounded-3 border shadow-sm align-items-center">
+                        <div class="input-group input-group-sm" style="width: 195px;">
+                            <span class="input-group-text bg-transparent border-0 text-muted pe-1"><i class="fas fa-search"></i></span>
+                            <input type="text" id="op_filtre_arama" class="form-control border-0 shadow-none" placeholder="Müşteri, Nakliyeci, Konteyner..." onkeyup="operasyonlariCiz()">
+                        </div>
+                        <div class="vr text-muted opacity-25"></div>
+                        <select id="op_filtre_mod" class="form-select form-select-sm border-0 fw-semibold text-secondary shadow-none" style="width: 130px;" onchange="operasyonlariCiz()">
+                            <option value="Tumu">Tüm Modlar</option>
+                            <option value="Denizyolu">Denizyolu</option>
+                            <option value="Karayolu">Karayolu</option>
+                            <option value="Havayolu">Havayolu</option>
+                        </select>
+                        <div class="vr text-muted opacity-25"></div>
+                        <select id="op_filtre_yil" class="form-select form-select-sm border-0 fw-bold text-dark shadow-none" style="width: 95px;" onchange="operasyonlariCiz()">
+                            <option value="Tumu">Tüm Yıllar</option>
+                            <option value="${buYil}">${buYil}</option>
+                            <option value="${buYil - 1}">${buYil - 1}</option>
+                        </select>
+                    </div>
                 </div>
 
                 <div class="tab-content">
-                    <!-- SEKME 1: ANALİZ VE KPI RAPORLARI -->
+                    <!-- SEKME 1: YÖNETİM & ANALİZ RAPORU -->
                     <div class="tab-pane fade show active" id="op-analiz" role="tabpanel">
+                        
+                        <!-- 4'LÜ ÜST YÖNETİM KPI KARTLARI -->
                         <div class="row g-3 mb-3">
-                            <div class="col-xl-4 col-md-4">
-                                <div class="card p-3 h-100 border-start border-4 shadow-sm" style="border-left-color: #2c3e50 !important; background: linear-gradient(145deg, #ffffff, #f8fafc);">
-                                    <h6 class="text-muted fw-bold text-uppercase mb-2" style="font-size:0.7rem;">Konsolide Toplam Ciro (Komisyon)</h6>
-                                    <h4 class="mb-1 fw-bold text-dark" id="lt_ciro_eur">0.00 €</h4>
-                                    <small class="text-secondary fw-medium" id="lt_ciro_detay">0.00 € + 0.00 $</small>
+                            <div class="col-xl-3 col-md-6">
+                                <div class="card p-3 h-100 op-kpi-card border-top border-3" style="border-top-color: #1e293b !important;">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <span class="text-muted fw-bold text-uppercase d-block" style="font-size:0.68rem; letter-spacing:0.4px;">Konsolide Komisyon Cirosu</span>
+                                            <h4 class="mb-0 mt-1 fw-bold text-dark text-nowrap" id="lt_ciro_eur">0.00 €</h4>
+                                        </div>
+                                        <div class="op-icon-box" style="background-color: #f1f5f9; color: #1e293b;"><i class="fas fa-sack-dollar"></i></div>
+                                    </div>
+                                    <small class="text-secondary fw-medium pt-2 border-top d-block text-nowrap" id="lt_ciro_detay">0.00 € + 0.00 $</small>
                                 </div>
                             </div>
-                            <div class="col-xl-4 col-md-4">
-                                <div class="card p-3 h-100 border-start border-4 shadow-sm" style="border-left-color: #e74c3c !important; background: linear-gradient(145deg, #ffffff, #fff5f5);">
-                                    <h6 class="text-danger fw-bold text-uppercase mb-2" style="font-size:0.7rem;">Toplam Alacak Riski (Güncel)</h6>
-                                    <h4 class="mb-1 fw-bold text-danger" id="lt_risk_doviz">0.00 € / 0.00 $</h4>
-                                    <small class="text-secondary fw-medium" id="lt_risk_eur">0.00 € (Toplam Karşılık)</small>
+
+                            <div class="col-xl-3 col-md-6">
+                                <div class="card p-3 h-100 op-kpi-card border-top border-3" style="border-top-color: #ef4444 !important;">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <span class="text-danger fw-bold text-uppercase d-block" style="font-size:0.68rem; letter-spacing:0.4px;">Açık Alacak Riski (Faturalı)</span>
+                                            <h4 class="mb-0 mt-1 fw-bold text-danger text-nowrap" id="lt_risk_eur">0.00 €</h4>
+                                        </div>
+                                        <div class="op-icon-box" style="background-color: #fef2f2; color: #ef4444;"><i class="fas fa-hand-holding-dollar"></i></div>
+                                    </div>
+                                    <small class="text-secondary fw-medium pt-2 border-top d-block text-nowrap" id="lt_risk_doviz">0.00 € | 0.00 $</small>
                                 </div>
                             </div>
-                            <div class="col-xl-4 col-md-4">
-                                <div class="card p-3 h-100 border-start border-4 shadow-sm" style="border-left-color: #10b981 !important; background: linear-gradient(145deg, #ffffff, #f0fdf4);">
-                                    <h6 class="text-success fw-bold text-uppercase mb-2" style="font-size:0.7rem;">Ortalama Kârlılık Oranı</h6>
-                                    <h4 class="mb-1 fw-bold text-success" id="lt_karlilik">%0.0</h4>
-                                    <small class="text-secondary fw-medium">Tüm Dönemler</small>
+
+                            <div class="col-xl-3 col-md-6">
+                                <div class="card p-3 h-100 op-kpi-card border-top border-3" style="border-top-color: #f59e0b !important;">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <span class="text-warning text-dark fw-bold text-uppercase d-block" style="font-size:0.68rem; letter-spacing:0.4px;">Fatura Bekleyen Hakediş</span>
+                                            <h4 class="mb-0 mt-1 fw-bold text-dark text-nowrap" id="lt_bekleyen_ft_eur">0.00 €</h4>
+                                        </div>
+                                        <div class="op-icon-box" style="background-color: #fffbeb; color: #d97706;"><i class="fas fa-file-invoice"></i></div>
+                                    </div>
+                                    <small class="text-warning text-dark fw-semibold pt-2 border-top d-block" id="lt_bekleyen_ft_detay">0 Sefer Fatura Bekliyor</small>
+                                </div>
+                            </div>
+
+                            <div class="col-xl-3 col-md-6">
+                                <div class="card p-3 h-100 op-kpi-card border-top border-3" style="border-top-color: #10b981 !important;">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <span class="text-success fw-bold text-uppercase d-block" style="font-size:0.68rem; letter-spacing:0.4px;">Ortalama Komisyon Marjı</span>
+                                            <h4 class="mb-0 mt-1 fw-bold text-success text-nowrap" id="lt_karlilik">%0.0</h4>
+                                        </div>
+                                        <div class="op-icon-box" style="background-color: #ecfdf5; color: #10b981;"><i class="fas fa-chart-line"></i></div>
+                                    </div>
+                                    <small class="text-secondary fw-medium pt-2 border-top d-block text-truncate" id="lt_dosya_ozet">Toplam 0 Sefer</small>
                                 </div>
                             </div>
                         </div>
 
+                        <!-- GRAFİK ANALİZ SATIRI (AYLIK MOD TRENDİ & MOD PASTA GRAFİĞİ) -->
                         <div class="row g-3 mb-3">
-                            <div class="col-lg-6">
-                                <div class="card p-3 h-100 shadow-sm">
-                                    <h6 class="fw-bold text-dark mb-3 border-bottom pb-2"><i class="fas fa-exclamation-circle text-warning me-2"></i>Bekleyen Tahsilat Detayları (Komisyon)</h6>
-                                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                                        <table class="table table-sm table-hover text-nowrap" style="font-size:0.75rem;">
-                                            <thead class="table-light sticky-top"><tr><th>Nakliyeci</th><th>İthalatçı / Müşteri</th><th class="text-end">Bekleyen Komisyon</th></tr></thead>
-                                            <tbody id="lt_bekleyen_detay"></tbody>
-                                        </table>
+                            <div class="col-lg-8">
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;"><i class="fas fa-chart-column text-primary me-2"></i>Aylık Taşıma Modu Bazında Komisyon Performansı (€)</h6>
+                                        <span class="badge bg-light text-secondary border">EUR Bazlı Konsolide</span>
+                                    </div>
+                                    <div class="card-body p-3">
+                                        <div style="position: relative; height: 185px; width: 100%;">
+                                            <canvas id="opMonthlyChart"></canvas>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
+                            <div class="col-lg-4">
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;"><i class="fas fa-ship text-info me-2"></i>Taşıma Modu Ciro Payı</h6>
+                                    </div>
+                                    <div class="card-body p-3 d-flex align-items-center justify-content-center">
+                                        <div style="position: relative; height: 185px; width: 100%;">
+                                            <canvas id="opModChart"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- AKSİYON GEREKTİREN MASALAR: FATURA BEKLEYENLER & TAHSİLAT BEKLEYENLER -->
+                        <div class="row g-3 mb-3">
                             <div class="col-lg-6">
-                                <div class="card p-3 h-100 shadow-sm">
-                                    <h6 class="fw-bold text-dark mb-3 border-bottom pb-2"><i class="fas fa-building text-danger me-2"></i>Firmaya Göre Borç Durumu</h6>
-                                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                                        <table class="table table-borderless table-sm align-middle" style="font-size:0.8rem;">
-                                            <thead class="text-muted border-bottom" style="font-size: 0.65rem;">
-                                                <tr><th>FİRMA</th><th>İŞLEM</th><th class="text-end">BORÇ YÜKÜ</th></tr>
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;">
+                                            <i class="fas fa-file-circle-exclamation text-warning me-2"></i>Fatura Kesilmeyi Bekleyen Seferler
+                                        </h6>
+                                        <span class="badge bg-warning text-dark rounded-pill" id="op_badge_ft_bekleyen">0</span>
+                                    </div>
+                                    <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="sticky-top">
+                                                <tr><th>Müşteri / Nakliyeci</th><th>Mod</th><th>Sevk Tarihi</th><th class="text-end">Komisyon</th><th class="text-end">Aksiyon</th></tr>
                                             </thead>
-                                            <tbody id="lt_firma_borc_durumu"></tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-lg-6">
-                                <div class="card p-3 h-100 shadow-sm">
-                                    <h6 class="fw-bold text-dark mb-3 border-bottom pb-2"><i class="fas fa-file-invoice text-warning me-2"></i>Fatura Kesilmeyi Bekleyenler (Hizmet İhracatı)</h6>
-                                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                                        <table class="table table-sm table-hover text-nowrap" style="font-size:0.75rem;">
-                                            <thead class="table-light sticky-top"><tr><th>Firma</th><th>Sevk Tarihi</th><th class="text-end">Komisyon</th><th class="text-end">İşlem</th></tr></thead>
                                             <tbody id="lt_fatura_bekleyen"></tbody>
                                         </table>
                                     </div>
                                 </div>
                             </div>
+
                             <div class="col-lg-6">
-                                <div class="card p-3 h-100 shadow-sm">
-                                    <h6 class="fw-bold text-dark mb-3 border-bottom pb-2"><i class="fas fa-truck text-secondary me-2"></i>Nakliyeci Navlun & Komisyon Özeti (Döviz)</h6>
-                                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
-                                        <table class="table table-sm table-hover text-nowrap" style="font-size:0.75rem;">
-                                            <thead class="table-light sticky-top"><tr><th>Nakliye Firması</th><th class="text-end">Ödenen (Döviz)</th><th class="text-end text-success">Kazanılan (Döviz)</th></tr></thead>
-                                            <tbody id="lt_nakliyeci_ozet"></tbody>
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;">
+                                            <i class="fas fa-hourglass-half text-danger me-2"></i>Faturası Kesilmiş Tahsilat Bekleyenler
+                                        </h6>
+                                        <span class="badge bg-danger text-white rounded-pill" id="op_badge_risk_adet">0</span>
+                                    </div>
+                                    <div class="table-responsive" style="max-height: 270px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="sticky-top">
+                                                <tr><th>Ft. No</th><th>Nakliyeci</th><th>Müşteri</th><th class="text-end">Alacak</th><th class="text-end">Kapat</th></tr>
+                                            </thead>
+                                            <tbody id="lt_bekleyen_detay"></tbody>
                                         </table>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="row g-3">
-                            <div class="col-lg-6">
-                                <div class="card p-3 h-100 shadow-sm">
-                                    <h6 class="fw-bold text-dark mb-3 border-bottom pb-2"><i class="fas fa-handshake text-secondary me-2"></i>İthalatçı (Müşteri) Navlun & Komisyon Özeti</h6>
-                                    <div class="table-responsive">
-                                        <table class="table table-sm table-hover text-nowrap" style="font-size:0.75rem;">
-                                            <thead class="table-light"><tr><th>İthalatçı / Müşteri</th><th class="text-end">Navlun (Döviz)</th><th class="text-end text-success">Komisyon (Döviz)</th></tr></thead>
+                        <!-- PARTNER & FİRMA RİSK / PERFORMANS ANALİZİ -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-lg-4">
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;"><i class="fas fa-building-shield text-danger me-2"></i>Nakliyeci Bazlı Açık Alacak Yükü</h6>
+                                    </div>
+                                    <div class="card-body p-3">
+                                        <table class="table table-borderless table-sm mb-0">
+                                            <tbody id="lt_firma_borc_durumu"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-lg-4">
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;"><i class="fas fa-truck-fast text-secondary me-2"></i>Nakliyeci Hacim & Kazanç Özeti</h6>
+                                    </div>
+                                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="sticky-top"><tr><th>Nakliyeci</th><th class="text-end">Navlun (€)</th><th class="text-end">Komisyon</th></tr></thead>
+                                            <tbody id="lt_nakliyeci_ozet"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-lg-4">
+                                <div class="card h-100 shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;"><i class="fas fa-handshake text-success me-2"></i>Müşteri (İthalatçı) Kârlılık Ligi</h6>
+                                    </div>
+                                    <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="sticky-top"><tr><th>Müşteri</th><th class="text-end">Navlun</th><th class="text-end">Komisyon</th><th class="text-end">Marj</th></tr></thead>
                                             <tbody id="lt_ithalatci_ozet"></tbody>
                                         </table>
                                     </div>
                                 </div>
                             </div>
-                            <div class="col-lg-6">
-                                <div class="card p-3 h-100 shadow-sm">
-                                    <h6 class="fw-bold text-dark mb-3 border-bottom pb-2"><i class="fas fa-chart-area text-info me-2"></i>Modlara Göre Aylık Ciro Dağılımı (Komisyon - EUR)</h6>
+                        </div>
+
+                        <!-- AYLIK DÖNEM TABLOSU -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <div class="card shadow-sm op-panel-card">
+                                    <div class="op-panel-header">
+                                        <h6 class="fw-bold text-dark mb-0" style="font-size: 0.78rem;"><i class="fas fa-calendar-check text-primary me-2"></i>Dönemsel Mod Dağılım Tablosu (Konsolide EUR)</h6>
+                                    </div>
                                     <div class="table-responsive">
-                                        <table class="table table-sm table-hover text-nowrap" style="font-size:0.8rem;">
-                                            <thead class="table-light"><tr><th>Dönem</th><th class="text-end">Komisyon (€)</th><th class="text-end">Denizyolu</th><th class="text-end">Karayolu</th><th class="text-end">Havayolu</th></tr></thead>
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead><tr><th>Dönem (Yıl-Ay)</th><th class="text-end">Toplam Komisyon (€)</th><th class="text-end">Denizyolu (€)</th><th class="text-end">Karayolu (€)</th><th class="text-end">Havayolu (€)</th></tr></thead>
                                             <tbody id="lt_aylik_mod_ciro"></tbody>
                                         </table>
                                     </div>
@@ -5826,19 +6124,23 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                         </div>
                     </div>
 
-                    <!-- SEKME 2: AKTİF LİSTE -->
+                    <!-- SEKME 2: AKTİF / BEKLEYEN SEFERLER LİSTESİ -->
                     <div class="tab-pane fade" id="op-liste-aktif" role="tabpanel">
-                        <div class="bg-white p-3 rounded shadow-sm border">
+                        <div class="card shadow-sm op-panel-card">
+                            <div class="op-panel-header">
+                                <h6 class="fw-bold text-dark mb-0" style="font-size: 0.8rem;"><i class="fas fa-list-check text-primary me-2"></i>Aktif & Tahsilat Bekleyen Operasyon Dosyaları</h6>
+                                <small class="text-muted">Yeşil onay butonuna basarak tahsilatı gelen dosyayı tek tıkla kapatabilirsiniz.</small>
+                            </div>
                             <div class="table-responsive">
-                                <table class="table table-hover align-middle mb-0 text-nowrap" style="font-size: 0.75rem;">
-                                    <thead class="table-light text-secondary">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead>
                                         <tr>
-                                            <th>Tarih</th><th>Fatura No (EV)</th><th>Tür</th><th>Sevk/Booking</th>
-                                            <th>Firma</th><th>Nakliye</th>
+                                            <th>Tarih</th><th>Fatura (EV)</th><th>Mod</th><th>Konteyner / Referans</th>
+                                            <th>Müşteri (İthalatçı)</th><th>Nakliyeci</th>
                                             <th class="text-end">Navlun</th><th class="text-end text-success">Komisyon</th>
-                                            <th class="text-end fw-bold">Toplam</th>
-                                            <th class="text-end text-primary">EUR Karşılığı</th><th class="text-center">Kâr %</th>
-                                            <th class="text-center">İşlemler</th>
+                                            <th class="text-end">Toplam</th>
+                                            <th class="text-end text-primary">EUR Karşılığı</th><th class="text-center">Marj</th>
+                                            <th class="text-end">İşlemler</th>
                                         </tr>
                                     </thead>
                                     <tbody id="operasyonTabloGövdesi"></tbody>
@@ -5847,21 +6149,24 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                         </div>
                     </div>
 
-                    <!-- SEKME 3: KAPANAN LİSTE -->
+                    <!-- SEKME 3: KAPANAN SEFERLER ARŞİVİ -->
                     <div class="tab-pane fade" id="op-liste-kapali" role="tabpanel">
-                        <div class="bg-white p-3 rounded shadow-sm border">
-                            <div class="alert alert-success small py-2 mb-2"><i class="fas fa-check-double me-2"></i>Aşağıdaki seferlerin tahsilatları tamamlanmış ve operasyon dosyaları kapanmıştır.</div>
+                        <div class="card shadow-sm op-panel-card">
+                            <div class="op-panel-header" style="background-color: #f0fdf4;">
+                                <h6 class="fw-bold text-success mb-0" style="font-size: 0.8rem;"><i class="fas fa-box-archive me-2"></i>Tahsilatı Tamamlanmış & Kapanmış Operasyon Arşivi</h6>
+                                <small class="text-muted">Geri al ikonuyla dosyayı tekrar aktif listeye taşıyabilirsiniz.</small>
+                            </div>
                             <div class="table-responsive">
-                                <table class="table table-hover align-middle mb-0 text-nowrap" style="font-size: 0.75rem;">
-                                    <thead class="table-light text-secondary">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead>
                                         <tr>
-                                            <th>Tarih</th><th>Fatura No (EV)</th><th>Tür</th><th>Sevk/Booking</th>
-                                            <th>Firma</th><th>Nakliye</th>
+                                            <th>Tarih</th><th>Fatura (EV)</th><th>Mod</th><th>Konteyner / Referans</th>
+                                            <th>Müşteri (İthalatçı)</th><th>Nakliyeci</th>
                                             <th class="text-end">Navlun</th><th class="text-end text-success">Komisyon</th>
-                                            <th class="text-end fw-bold">Toplam</th>
+                                            <th class="text-end">Toplam</th>
                                             <th class="text-end text-primary">EUR Karşılığı</th>
-                                            <th class="text-center"><i class="fas fa-lock"></i> Durum</th>
-                                            <th class="text-center">İşlemler</th>
+                                            <th class="text-center">Durum</th>
+                                            <th class="text-end">İşlemler</th>
                                         </tr>
                                     </thead>
                                     <tbody id="operasyonKapananTabloGövdesi"></tbody>
