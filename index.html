@@ -121,6 +121,48 @@
         .mod-badge-deniz { background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
         .mod-badge-kara { background-color: #f8fafc; color: #334155; border: 1px solid #cbd5e1; }
         .mod-badge-hava { background-color: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
+
+        /* Atölye Pro Tarzı İnteraktif Cari Filtre Dashboard Kartları */
+        .cari-filter-card {
+            background: #ffffff;
+            border: 1.5px solid #e2e8f0 !important;
+            border-radius: 12px !important;
+            padding: 14px 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            user-select: none;
+        }
+        .cari-filter-card:hover {
+            transform: translateY(-2px);
+            border-color: #cbd5e1 !important;
+            box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06) !important;
+        }
+        .cari-filter-card.active-filter {
+            border: 2px solid #4f46e5 !important;
+            background: linear-gradient(180deg, #ffffff 0%, #f5f7ff 100%);
+            box-shadow: 0 6px 18px rgba(79, 70, 229, 0.14) !important;
+        }
+        .cari-filter-pill {
+            display: inline-block;
+            font-size: 0.66rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 6px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+        }
+        .aktif-filtre-etiket {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #4f46e5;
+            display: none;
+            align-items: center;
+            gap: 4px;
+        }
+        .cari-filter-card.active-filter .aktif-filtre-etiket {
+            display: inline-flex;
+        }
     </style>
     <!-- Grafik Kütüphanesi -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -1359,16 +1401,193 @@ ${y.metin}
       html += '</div>';
       alan.innerHTML = html;
   };
+  
+  // Cari Filtre Durum Değişkenleri ve Tıklama Fonksiyonları
+  window.seciliCariGrup = 'Hepsi';
+  window.seciliCariBolge = 'Hepsi';
 
-  // Cari Hesap Kartlarını Çizme Fonksiyonu (Cari Türüne Göre Kurumsal Renk & İkon Sistemi)
+  window.cariGrupKartSec = function(grup) {
+      window.seciliCariGrup = (window.seciliCariGrup === grup) ? 'Hepsi' : grup;
+      const hiddenGrup = document.getElementById('cariGrupFiltre');
+      if (hiddenGrup) hiddenGrup.value = window.seciliCariGrup;
+      window.tabloyuCiz();
+  };
+
+  window.cariBolgeKartSec = function(bolge) {
+      window.seciliCariBolge = (window.seciliCariBolge === bolge) ? 'Hepsi' : bolge;
+      const hiddenBolge = document.getElementById('cariBolgeFiltre');
+      if (hiddenBolge) hiddenBolge.value = window.seciliCariBolge;
+      window.tabloyuCiz();
+  };
+
+  window.cariFiltreleriSifirla = function() {
+      window.seciliCariGrup = 'Hepsi';
+      window.seciliCariBolge = 'Hepsi';
+      if (document.getElementById('cariGrupFiltre')) document.getElementById('cariGrupFiltre').value = 'Hepsi';
+      if (document.getElementById('cariBolgeFiltre')) document.getElementById('cariBolgeFiltre').value = 'Hepsi';
+      if (document.getElementById('cariArama')) document.getElementById('cariArama').value = '';
+      window.tabloyuCiz();
+  };
+
+  // Cari Hesap Kartlarını ve İnteraktif Grup/Bölge Dashboardlarını Çizme Fonksiyonu
   window.tabloyuCiz = function() {
     const alan = document.getElementById('cariTabloGövdesi');
     if (!alan) return; 
 
-    let aramaMetni = document.getElementById('cariArama') ? document.getElementById('cariArama').value.toLowerCase() : '';
-    let grupFiltre = document.getElementById('cariGrupFiltre') ? document.getElementById('cariGrupFiltre').value : 'Hepsi';
-    let bolgeFiltre = document.getElementById('cariBolgeFiltre') ? document.getElementById('cariBolgeFiltre').value : 'Hepsi';
+    let aramaMetni = document.getElementById('cariArama') ? document.getElementById('cariArama').value.toLowerCase().trim() : '';
+    let grupFiltre = window.seciliCariGrup || 'Hepsi';
+    let bolgeFiltre = window.seciliCariBolge || 'Hepsi';
+    let usdKur = parseFloat(document.getElementById('dash_usd_kur') ? document.getElementById('dash_usd_kur').value : 0.92) || 0.92;
 
+    // 1. ÖN HESAPLAMA: Tür ve Bölge Dashboardlarının Toplam Tutar ve Adetlerini Hesapla
+    let grupOzet = {
+        'Alici':   { adet: 0, netEur: 0, ciroEur: 0 },
+        'Satici':  { adet: 0, netEur: 0, giderEur: 0 },
+        'Ortak':   { adet: 0, netEur: 0 },
+        'Calisan': { adet: 0, netEur: 0 }
+    };
+    let bolgeOzet = {
+        'Yerli':   { adet: 0, alacakEur: 0, borcEur: 0, netEur: 0 },
+        'Yabanci': { adet: 0, alacakEur: 0, borcEur: 0, netEur: 0 }
+    };
+
+    cariListesi.forEach(c => {
+        let g = grupOzet[c.grup] ? c.grup : 'Alici';
+        let b = (c.bolge === 'Yabanci') ? 'Yabanci' : 'Yerli';
+        let bakiye = (typeof c.bakiye === 'number' && !isNaN(c.bakiye)) ? c.bakiye : 0;
+        let bakiyeEur = (c.paraBirimi === 'USD') ? (bakiye * usdKur) : bakiye;
+
+        grupOzet[g].adet += 1;
+        grupOzet[g].netEur += bakiyeEur;
+
+        bolgeOzet[b].adet += 1;
+        bolgeOzet[b].netEur += bakiyeEur;
+        if (bakiyeEur > 0) bolgeOzet[b].alacakEur += bakiyeEur;
+        else if (bakiyeEur < 0) bolgeOzet[b].borcEur += Math.abs(bakiyeEur);
+    });
+
+    faturaListesi.forEach(f => {
+        let tutarEur = f.paraBirimi === 'USD' ? ((f.toplamTutar || 0) * usdKur) : (f.toplamTutar || 0);
+        if (f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') grupOzet['Alici'].ciroEur += tutarEur;
+        else if (f.tur === 'Alim') grupOzet['Satici'].giderEur += tutarEur;
+    });
+
+    const fmtEur = (val) => `${Math.abs(val).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €`;
+    const bakiyeYonu = (val) => val > 0.01 ? '<span class="text-success fw-semibold">(Net Alacak)</span>' : (val < -0.01 ? '<span class="text-danger fw-semibold">(Net Borç)</span>' : '<span class="text-muted">(Dengede)</span>');
+
+    // 2. İNTERAKTİF DASHBOARD KARTLARINI ÇİZ (ATÖLYE PRO STİLİ)
+    const filtrePanosu = document.getElementById('cariDashboardFiltreAlani');
+    if (filtrePanosu) {
+        let aktifFiltreVarMi = (grupFiltre !== 'Hepsi' || bolgeFiltre !== 'Hepsi' || aramaMetni !== '');
+        let sifirlaBtn = document.getElementById('cariFiltreSifirlaBtn');
+        if (sifirlaBtn) sifirlaBtn.style.display = aktifFiltreVarMi ? 'inline-block' : 'none';
+
+        filtrePanosu.innerHTML = `
+            <!-- CARİ TÜRÜ GRUP KARTLARI -->
+            <div class="row g-2.5 mb-2.5">
+                <div class="col-xl-3 col-md-6">
+                    <div class="cari-filter-card h-100 ${grupFiltre === 'Alici' ? 'active-filter' : ''}" onclick="cariGrupKartSec('Alici')">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="cari-filter-pill" style="background-color: #d1fae5; color: #047857;">120 MÜŞTERİ GRUBU (${grupOzet['Alici'].adet})</span>
+                            <span class="aktif-filtre-etiket"><i class="fas fa-check"></i> Aktif Filtre</span>
+                        </div>
+                        <div class="text-secondary small mb-1 text-truncate" style="font-size: 0.76rem;">Müşteriler / Alıcı Cariler (Açık Alacak)</div>
+                        <h4 class="fw-bold text-dark mb-1 text-nowrap" style="font-size: 1.25rem;">${fmtEur(grupOzet['Alici'].netEur)}</h4>
+                        <div class="d-flex justify-content-between align-items-center pt-1 border-top border-light" style="font-size: 0.7rem;">
+                            ${bakiyeYonu(grupOzet['Alici'].netEur)}
+                            <span class="text-muted">Ciro: <strong class="text-success">${fmtEur(grupOzet['Alici'].ciroEur)}</strong></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="cari-filter-card h-100 ${grupFiltre === 'Satici' ? 'active-filter' : ''}" onclick="cariGrupKartSec('Satici')">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="cari-filter-pill" style="background-color: #ffedd5; color: #c2410c;">320 TEDARİKÇİ GRUBU (${grupOzet['Satici'].adet})</span>
+                            <span class="aktif-filtre-etiket"><i class="fas fa-check"></i> Aktif Filtre</span>
+                        </div>
+                        <div class="text-secondary small mb-1 text-truncate" style="font-size: 0.76rem;">Tedarikçiler / Satıcı Cariler (Açık Borç)</div>
+                        <h4 class="fw-bold text-dark mb-1 text-nowrap" style="font-size: 1.25rem;">${fmtEur(grupOzet['Satici'].netEur)}</h4>
+                        <div class="d-flex justify-content-between align-items-center pt-1 border-top border-light" style="font-size: 0.7rem;">
+                            ${bakiyeYonu(grupOzet['Satici'].netEur)}
+                            <span class="text-muted">Hacim: <strong class="text-danger">${fmtEur(grupOzet['Satici'].giderEur)}</strong></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="cari-filter-card h-100 ${grupFiltre === 'Ortak' ? 'active-filter' : ''}" onclick="cariGrupKartSec('Ortak')">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="cari-filter-pill" style="background-color: #ede9fe; color: #6d28d9;">331 ORTAKLAR GRUBU (${grupOzet['Ortak'].adet})</span>
+                            <span class="aktif-filtre-etiket"><i class="fas fa-check"></i> Aktif Filtre</span>
+                        </div>
+                        <div class="text-secondary small mb-1 text-truncate" style="font-size: 0.76rem;">Şirket Ortakları & Kurucu Cari Hesabı</div>
+                        <h4 class="fw-bold text-dark mb-1 text-nowrap" style="font-size: 1.25rem;">${fmtEur(grupOzet['Ortak'].netEur)}</h4>
+                        <div class="d-flex justify-content-between align-items-center pt-1 border-top border-light" style="font-size: 0.7rem;">
+                            ${bakiyeYonu(grupOzet['Ortak'].netEur)}
+                            <span class="text-muted">Sermaye & Temettü</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="cari-filter-card h-100 ${grupFiltre === 'Calisan' ? 'active-filter' : ''}" onclick="cariGrupKartSec('Calisan')">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="cari-filter-pill" style="background-color: #e0f2fe; color: #0369a1;">335 PERSONEL GRUBU (${grupOzet['Calisan'].adet})</span>
+                            <span class="aktif-filtre-etiket"><i class="fas fa-check"></i> Aktif Filtre</span>
+                        </div>
+                        <div class="text-secondary small mb-1 text-truncate" style="font-size: 0.76rem;">Çalışanlar & İcra Direktörü Maaş Carisi</div>
+                        <h4 class="fw-bold text-dark mb-1 text-nowrap" style="font-size: 1.25rem;">${fmtEur(grupOzet['Calisan'].netEur)}</h4>
+                        <div class="d-flex justify-content-between align-items-center pt-1 border-top border-light" style="font-size: 0.7rem;">
+                            ${bakiyeYonu(grupOzet['Calisan'].netEur)}
+                            <span class="text-muted">Maaş & Avans Takibi</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BÖLGE GRUP KARTLARI (YERLİ & YABANCI) -->
+            <div class="row g-2.5 mb-3">
+                <div class="col-md-6">
+                    <div class="cari-filter-card py-2.5 px-3 ${bolgeFiltre === 'Yerli' ? 'active-filter' : ''}" onclick="cariBolgeKartSec('Yerli')">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <span class="cari-filter-pill" style="background-color: #f1f5f9; color: #334155;"><i class="fas fa-flag me-1"></i>YERLİ CARİLER - KARADAĞ (${bolgeOzet['Yerli'].adet})</span>
+                                    <span class="aktif-filtre-etiket"><i class="fas fa-check"></i> Aktif Filtre</span>
+                                </div>
+                                <small class="text-muted d-block" style="font-size: 0.72rem;">Alacak: <strong class="text-success">${fmtEur(bolgeOzet['Yerli'].alacakEur)}</strong> &nbsp;|&nbsp; Borç: <strong class="text-danger">${fmtEur(bolgeOzet['Yerli'].borcEur)}</strong></small>
+                            </div>
+                            <div class="text-end">
+                                <span class="text-muted d-block" style="font-size: 0.65rem;">NET BÖLGE BAKİYESİ</span>
+                                <strong class="fs-6 text-dark text-nowrap">${fmtEur(bolgeOzet['Yerli'].netEur)}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="cari-filter-card py-2.5 px-3 ${bolgeFiltre === 'Yabanci' ? 'active-filter' : ''}" onclick="cariBolgeKartSec('Yabanci')">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <span class="cari-filter-pill" style="background-color: #fef3c7; color: #b45309;"><i class="fas fa-globe-europe me-1"></i>YABANCI CARİLER - YURT DIŞI (${bolgeOzet['Yabanci'].adet})</span>
+                                    <span class="aktif-filtre-etiket"><i class="fas fa-check"></i> Aktif Filtre</span>
+                                </div>
+                                <small class="text-muted d-block" style="font-size: 0.72rem;">Alacak: <strong class="text-success">${fmtEur(bolgeOzet['Yabanci'].alacakEur)}</strong> &nbsp;|&nbsp; Borç: <strong class="text-danger">${fmtEur(bolgeOzet['Yabanci'].borcEur)}</strong></small>
+                            </div>
+                            <div class="text-end">
+                                <span class="text-muted d-block" style="font-size: 0.65rem;">NET BÖLGE BAKİYESİ</span>
+                                <strong class="fs-6 text-dark text-nowrap">${fmtEur(bolgeOzet['Yabanci'].netEur)}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // 3. FİLTRELENMİŞ CARİ KARTLARI LİSTELE
     alan.innerHTML = '<div class="row g-3" id="cariKartlari"></div>';
     const kartAlani = document.getElementById('cariKartlari');
     let gosterilenCariSayisi = 0;
@@ -1383,10 +1602,11 @@ ${y.metin}
     cariListesi.forEach((cari) => {
         let cariUnvan = cari.unvan ? cari.unvan.toLowerCase() : '';
         let cariVergiNo = cari.vergiNo ? cari.vergiNo.toLowerCase() : '';
+        let cariBolgeNorm = (cari.bolge === 'Yabanci') ? 'Yabanci' : 'Yerli';
         
         let aramaUyuyor = aramaMetni === '' || cariUnvan.includes(aramaMetni) || cariVergiNo.includes(aramaMetni);
         let grupUyuyor = grupFiltre === 'Hepsi' || cari.grup === grupFiltre;
-        let bolgeUyuyor = bolgeFiltre === 'Hepsi' || cari.bolge === bolgeFiltre;
+        let bolgeUyuyor = bolgeFiltre === 'Hepsi' || cariBolgeNorm === bolgeFiltre;
 
         if (!aramaUyuyor || !grupUyuyor || !bolgeUyuyor) return;
         gosterilenCariSayisi++;
@@ -1453,9 +1673,11 @@ ${y.metin}
     });
 
     if (gosterilenCariSayisi === 0) {
-        kartAlani.innerHTML = `<div class="col-12 text-center text-muted py-5 border rounded bg-white">
-            <i class="fas fa-search fa-2x mb-3 text-secondary opacity-50"></i>
-            <h6>Aradığınız kriterlere uygun cari kart bulunamadı.</h6>
+        kartAlani.innerHTML = `<div class="col-12 text-center text-muted py-5 border rounded-3 bg-white">
+            <i class="fas fa-filter-circle-xmark fa-2x mb-2 text-secondary opacity-50"></i>
+            <h6 class="fw-bold text-dark mb-1">Seçili Gruba Ait Cari Kayıt Bulunamadı</h6>
+            <p class="small mb-2">Diğer hesap gruplarını görmek için seçili karta tekrar tıklayın veya filtreyi temizleyin.</p>
+            <button class="btn btn-sm btn-outline-primary" onclick="cariFiltreleriSifirla()"><i class="fas fa-rotate-left me-1"></i> Tüm Carileri Göster</button>
         </div>`;
     }
   };
@@ -4808,43 +5030,35 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
 
         else if(sayfa === 'cariler') {
             mainContent.innerHTML = `
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h2>Cari Hesaplar</h2>
-                    <button class="btn btn-primary shadow-sm" onclick="yeniCariAc()">
-                        <i class="fas fa-plus"></i> Yeni Cari Ekle
-                    </button>
-                </div>
-                
-                <!-- ARAMA VE FİLTRELEME ALANI -->
-                <div class="row mb-3 d-print-none bg-white p-3 rounded shadow-sm border-light border">
-                    <div class="col-md-4">
-                        <label class="form-label text-muted small fw-bold">Unvan veya Vergi No Ara</label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
-                            <input type="text" id="cariArama" class="form-control border-start-0 ps-0" placeholder="Aramaya başlayın..." onkeyup="tabloyuCiz()">
+                <!-- ÜST BAŞLIK, HIZLI ARAMA VE YENİ CARİ BARI -->
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+                    <div>
+                        <h3 class="mb-0 text-dark fw-bold" style="letter-spacing: -0.5px;">Cari Hesaplar & Finansal Mutabakat</h3>
+                        <small class="text-muted">Müşteri, tedarikçi, ortak ve personel hesap grupları • Tıklanabilir grup filtreleme</small>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center d-print-none">
+                        <button id="cariFiltreSifirlaBtn" class="btn btn-outline-indigo border-primary text-primary fw-bold shadow-sm" style="display: none;" onclick="cariFiltreleriSifirla()">
+                            <i class="fas fa-filter-circle-xmark me-1"></i> Tüm Grupları Göster
+                        </button>
+                        <div class="input-group shadow-sm" style="width: 240px;">
+                            <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
+                            <input type="text" id="cariArama" class="form-control border-start-0 ps-0" placeholder="Ünvan veya PIB/Vergi No ara..." onkeyup="tabloyuCiz()">
                         </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label text-muted small fw-bold">Cari Türü</label>
-                        <select id="cariGrupFiltre" class="form-select" onchange="tabloyuCiz()">
-                            <option value="Hepsi">Tümü</option>
-                            <option value="Alici">Müşteriler (Alıcı)</option>
-                            <option value="Satici">Tedarikçiler (Satıcı)</option>
-                            <option value="Ortak">Şirket Ortağı</option>
-                            <option value="Calisan">Çalışan / Personel</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label text-muted small fw-bold">Bölge</label>
-                        <select id="cariBolgeFiltre" class="form-select" onchange="tabloyuCiz()">
-                            <option value="Hepsi">Tümü (Yerli ve Yabancı)</option>
-                            <option value="Yerli">Yerli Firmalar (Karadağ)</option>
-                            <option value="Yabanci">Yabancı Firmalar</option>
-                        </select>
+                        <button class="btn btn-primary shadow-sm px-3 py-1.5 fw-bold" onclick="yeniCariAc()">
+                            <i class="fas fa-plus-circle me-1"></i> Yeni Cari Kartı Aç
+                        </button>
                     </div>
                 </div>
+
+                <!-- GİZLİ STATE INPUTLARI -->
+                <input type="hidden" id="cariGrupFiltre" value="${window.seciliCariGrup || 'Hepsi'}">
+                <input type="hidden" id="cariBolgeFiltre" value="${window.seciliCariBolge || 'Hepsi'}">
                 
-                <div id="cariTabloGövdesi" class="mt-3"></div>
+                <!-- ATÖLYE PRO TARZI İNTERAKTİF CARİ GRUP & BÖLGE DASHBOARD KARTLARI -->
+                <div id="cariDashboardFiltreAlani" class="d-print-none"></div>
+                
+                <!-- FİLTRELENEN CARİ LİSTESİ -->
+                <div id="cariTabloGövdesi" class="mt-2"></div>
 
                 <div class="modal fade" id="yeniCariModal" tabindex="-1">
                     <div class="modal-dialog modal-lg">
