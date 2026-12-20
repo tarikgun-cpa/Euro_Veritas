@@ -3269,7 +3269,7 @@ ${y.metin}
       // Fatura Açıklamasına otomatik kur dipnotu ekleme
       let aciklamaInput = document.getElementById('f_aciklama');
       if(aciklamaInput) {
-          let kurNotu = `[${usdTutar.toLocaleString('en-US', {minimumFractionDigits: 2})} USD @ Parite: ${parite.toFixed(4)}]`;
+          let kurNotu = `[${usdTutar.toLocaleString('en-US', {minimumFractionDigits: 2})} USD @ Parity: ${parite.toFixed(4)}]`;
           if(!aciklamaInput.value.includes(kurNotu)) {
               aciklamaInput.value = (aciklamaInput.value.trim() ? aciklamaInput.value.trim() + ' ' : '') + kurNotu;
           }
@@ -4954,8 +4954,9 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
 
           if (data.evFaturaNo && data.evFaturaNo.trim() !== "") {
               let sembol = data.paraBirimi === 'USD' ? '$' : '€';
-              let otoAciklama = `${data.firma} Komisyon: ${data.komisyonTutar.toLocaleString('en-US')} ${sembol} ${data.paraBirimi === 'USD' ? '(@ Parite: ' + data.kur + ' = ' + data.eurTutar.toFixed(2) + ' €)' : ''}`;
-              let mevcutFatura = faturaListesi.find(f => f.faturaNo === data.evFaturaNo);
+              let otoAciklama = `${data.firma} Commission: ${data.komisyonTutar.toLocaleString('en-US')} ${sembol}${data.paraBirimi === 'USD' ? ' (@ Parity: ' + data.kur + ' = ' + data.eurTutar.toFixed(2) + ' €)' : ''}`;
+              let fNoTemiz = data.evFaturaNo.replace(/^#+/, '').trim();
+              let mevcutFatura = faturaListesi.find(f => String(f.faturaNo || '').replace(/^#+/, '').trim() === fNoTemiz);
               if (mevcutFatura) {
                   await updateDoc(doc(db, "faturalar", mevcutFatura.id), { aciklama: otoAciklama });
               }
@@ -5000,9 +5001,12 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
           document.getElementById('f_kdvOran').value = '0'; // İhracat %0 KDV
 
           let tasimaBilgi = op.tasimaTuru === 'Denizyolu' ? (op.bookingNo || op.konteynerNo || op.gemiAdi || '') : (op.tasimaTuru === 'Havayolu' ? (op.ucusNo || '') : (op.seferNo || op.yukNo || ''));
-          let usdDetay = op.paraBirimi === 'USD' ? ` [${op.komisyonTutar} USD @ Parite: ${kur}]` : '';
-          document.getElementById('f_aciklama').value = `${op.firma} - ${op.tasimaTuru} Taşıma Komisyonu (${tasimaBilgi})${usdDetay}`;
-          document.getElementById('f_kategori').value = 'Danışmanlık Geliri';
+          let modIngilizce = op.tasimaTuru === 'Denizyolu' ? 'Sea Freight' : (op.tasimaTuru === 'Havayolu' ? 'Air Freight' : 'Road Transport');
+          let refParantez = tasimaBilgi ? ` (${tasimaBilgi})` : '';
+          let usdDetay = op.paraBirimi === 'USD' ? ` (@ Parity: ${kur} = ${faturaTutarEUR.toFixed(2)} €)` : '';
+          let sembol = op.paraBirimi === 'USD' ? '$' : '€';
+          document.getElementById('f_aciklama').value = `${op.firma} - ${modIngilizce} Commission${refParantez}: ${op.komisyonTutar.toLocaleString('en-US')} ${sembol}${usdDetay}`;
+          document.getElementById('f_kategori').value = 'Transport Commission';
 
           window.hesaplaKdv();
 
