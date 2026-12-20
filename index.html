@@ -297,6 +297,28 @@
         }
         .settings-nav .nav-link:hover { background: #f1f5f9; color: #0f172a; }
         .settings-nav .nav-link.active { background: #0f172a; color: #ffffff; }
+
+        /* Buçuklu Boşluk Sınıfları (Bootstrap 5 Eksikliği İçin Genel Çözüm) */
+        .me-1\.5 { margin-right: 0.38rem !important; }
+        .ms-0\.5 { margin-left: 0.2rem !important; }
+        .mt-0\.5 { margin-top: 0.18rem !important; }
+        .mb-1\.5 { margin-bottom: 0.38rem !important; }
+        .mb-2\.5 { margin-bottom: 0.65rem !important; }
+        .py-0\.5 { padding-top: 0.18rem !important; padding-bottom: 0.18rem !important; }
+        .py-1\.5 { padding-top: 0.38rem !important; padding-bottom: 0.38rem !important; }
+        .py-2\.5 { padding-top: 0.65rem !important; padding-bottom: 0.65rem !important; }
+        .px-1\.5 { padding-left: 0.38rem !important; padding-right: 0.38rem !important; }
+        .px-2\.5 { padding-left: 0.65rem !important; padding-right: 0.65rem !important; }
+        .p-1\.5  { padding: 0.38rem !important; }
+        .p-2\.5  { padding: 0.65rem !important; }
+        .gap-1\.5 { gap: 0.38rem !important; }
+        .gap-2\.5 { gap: 0.68rem !important; }
+        .g-2\.5 { --bs-gutter-x: 0.65rem; --bs-gutter-y: 0.65rem; }
+
+        /* Kur Kutusunda Sayı Kesilmesini Önlemek İçin Okları Gizleme */
+        #dash_usd_kur::-webkit-outer-spin-button,
+        #dash_usd_kur::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        #dash_usd_kur { -moz-appearance: textfield; appearance: textfield; }
     </style>
     <!-- Grafik Kütüphanesi -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -2584,19 +2606,19 @@ ${y.metin}
                 <div class="card cari-exec-card h-100">
                     <div class="card-body p-3 d-flex flex-column justify-content-between">
                         <div>
-                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2.5">
-                                <div class="d-flex align-items-center gap-2.5 min-w-0">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div class="d-flex align-items-center" style="gap: 11px; flex: 1; min-width: 0;">
                                     <div class="cari-avatar" style="background:${stil.bgAcik}; color:${stil.renk}; border: 1px solid ${stil.renk}25;">
                                         ${getAvatarHarf(cari.unvan)}
                                     </div>
-                                    <div class="min-w-0">
-                                        <h6 class="fw-bold text-truncate mb-0 cursor-pointer" style="color: #0f172a; font-size: 0.88rem;" title="${cari.unvan}" onclick="cariEkstreAc('${cari.id}')">${cari.unvan}</h6>
-                                        <small class="text-muted d-block text-truncate" style="font-size:0.71rem;">
+                                    <div style="flex: 1; min-width: 0; overflow: hidden;">
+                                        <h6 class="fw-bold text-truncate mb-0 cursor-pointer" style="color: #0f172a; font-size: 0.87rem;" title="${cari.unvan}" onclick="cariEkstreAc('${cari.id}')">${cari.unvan}</h6>
+                                        <small class="text-muted d-block text-truncate mt-1" style="font-size:0.71rem;">
                                             <i class="fas fa-location-dot me-1"></i>${cari.ulke || 'Montenegro'} ${cari.vergiNo ? ' • <span class="font-monospace">' + cari.vergiNo + '</span>' : ''}
                                         </small>
                                     </div>
                                 </div>
-                                <span class="badge rounded-pill px-2 py-1 flex-shrink-0" style="background-color: ${stil.bgAcik}; color: ${stil.renk}; font-size: 0.65rem; font-weight:700;">
+                                <span class="badge rounded-pill px-2 py-1 flex-shrink-0 ms-1" style="background-color: ${stil.bgAcik}; color: ${stil.renk}; font-size: 0.65rem; font-weight:700;">
                                     ${stil.kod} • ${stil.ad}
                                 </span>
                             </div>
@@ -6054,10 +6076,10 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                     </div>
                     <div class="d-flex flex-wrap gap-2 align-items-center">
                         <div class="d-flex align-items-center bg-white py-1 px-2.5 rounded-3 shadow-sm border" title="USD / EUR Çevrim Paritesi">
-                            <span class="badge bg-light text-secondary border me-1.5" style="font-size:0.65rem;">FX</span>
-                            <small class="text-muted fw-semibold me-1">1$ =</small>
-                            <input type="number" id="dash_usd_kur" class="form-control form-control-sm border-0 bg-transparent fw-bold p-0 text-center text-primary" value="${varsayilanKur}" step="0.01" style="width: 48px; outline:none; box-shadow:none;" onchange="dashboardCiz()">
-                            <small class="text-muted ms-0.5">€</small>
+                            <span class="badge bg-light text-secondary border me-2" style="font-size:0.65rem;">FX</span>
+                            <small class="text-muted fw-semibold text-nowrap me-1">1$ =</small>
+                            <input type="number" id="dash_usd_kur" class="form-control form-control-sm border-0 bg-transparent fw-bold p-0 text-center text-primary" value="${varsayilanKur}" step="0.001" style="width: 58px; outline:none; box-shadow:none;" onchange="dashboardCiz()">
+                            <small class="text-muted fw-semibold ms-1">€</small>
                         </div>
                         <div class="d-flex align-items-center bg-white py-1 px-2.5 rounded-3 shadow-sm border">
                             <i class="fas fa-calendar-alt text-primary me-2"></i>
