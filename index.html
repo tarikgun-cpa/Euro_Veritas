@@ -1277,7 +1277,188 @@ ${y.metin}
   };
 
 
-  // ---------------- YÖNETİCİ ÖZETİ (DASHBOARD) HESAPLAMALARI ----------------
+  // ---------------- YÖNETİCİ ÖZETİ & MALİ YIL DEVİR (2026 -> 2027) MOTORU ----------------
+
+  // Sistemdeki tüm kayıtları tarayıp 2025, 2026, 2027 ve gelecek yılları otomatik üreten yardımcı fonksiyon
+  window.maliYillariGetir = function() {
+      const bugunYil = new Date().getFullYear();
+      const yillar = new Set([2025, 2026, 2027, bugunYil, bugunYil + 1]);
+      faturaListesi.forEach(f => { if(f.tarih) { let y = parseInt(f.tarih.split('-')[0]); if(y > 2020) yillar.add(y); } });
+      operasyonListesi.forEach(o => {
+          let t = o.evTarih || o.sevkTarihi || '';
+          if(t) { let y = parseInt(t.split('-')[0]); if(y > 2020) yillar.add(y); }
+      });
+      return Array.from(yillar).sort((a, b) => b - a); // En yeni yıl en üstte (2027, 2026, 2025...)
+  };
+
+  window.yilSecicileriGuncelle = function() {
+      const yillar = window.maliYillariGetir();
+      const yilAnahtari = yillar.join(',');
+      const aktifYil = String(new Date().getFullYear());
+
+      const dashSel = document.getElementById('dash_yil_secici');
+      if (dashSel && dashSel.dataset.yillar !== yilAnahtari) {
+          const mevcutSecim = dashSel.value || aktifYil;
+          dashSel.innerHTML = yillar.map(y => `<option value="${y}">${y}</option>`).join('');
+          dashSel.value = yillar.includes(parseInt(mevcutSecim)) ? mevcutSecim : aktifYil;
+          dashSel.dataset.yillar = yilAnahtari;
+      }
+
+      const opSel = document.getElementById('op_filtre_yil');
+      if (opSel && opSel.dataset.yillar !== yilAnahtari) {
+          const mevcutOpSecim = opSel.value || 'Tumu';
+          opSel.innerHTML = `<option value="Tumu">Tüm Yıllar</option>` + yillar.map(y => `<option value="${y}">${y}</option>`).join('');
+          opSel.value = (mevcutOpSecim === 'Tumu' || yillar.includes(parseInt(mevcutOpSecim))) ? mevcutOpSecim : 'Tumu';
+          opSel.dataset.yillar = yilAnahtari;
+      }
+  };
+
+  // Karadağ Mevzuatına Uygun Yıl Sonu Kapanış & Yeni Mali Yıl (2027) Devir Kontrol Sihirbazı
+  window.maliYilDevirModalAc = function() {
+      const kapananYil = "2026";
+      const yeniYil = "2027";
+      const usdKur = parseFloat(document.getElementById('dash_usd_kur')?.value) || 0.92;
+
+      // 1. 2026 Yılı Gelir / Gider ve Kurumlar Vergisi (%9) Hesabı
+      let gelir2026 = 0, gider2026 = 0;
+      faturaListesi.forEach(f => {
+          if (!f.tarih || f.durum === 'Iptal') return;
+          if (f.tarih.startsWith(kapananYil)) {
+              let tutarEur = f.paraBirimi === 'USD' ? ((f.toplamTutar || 0) * usdKur) : (f.toplamTutar || 0);
+              if (f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') gelir2026 += tutarEur;
+              else if (f.tur === 'Alim') gider2026 += tutarEur;
+          }
+      });
+      let netKar2026 = gelir2026 - gider2026;
+      // Karadağ Porez na dobit: 100.000 €'ya kadar %9 (genel oran varsayımı)
+      let tahminiKurumlarVergisi = netKar2026 > 0 ? (netKar2026 * 0.09) : 0;
+      let devredenDagitilabilirKar = netKar2026 > 0 ? (netKar2026 - tahminiKurumlarVergisi) : netKar2026;
+
+      // 2. 2027'ye Otomatik Devreden Bilanço Kalemleri (Banka, Kasa, Alacak, Borç)
+      let devirBankaEur = 0, devirAlacakEur = 0, devirBorcEur = 0;
+      bankaListesi.forEach(b => { devirBankaEur += (b.paraBirimi === 'USD' ? (b.bakiye || 0) * usdKur : (b.bakiye || 0)); });
+      cariListesi.forEach(c => {
+          let bEur = c.paraBirimi === 'USD' ? (c.bakiye || 0) * usdKur : (c.bakiye || 0);
+          if (bEur > 0.01) devirAlacakEur += bEur;
+          else if (bEur < -0.01) devirBorcEur += Math.abs(bEur);
+      });
+
+      const fmt = (n) => n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+      document.getElementById('devir_ozet_icerik').innerHTML = `
+          <div class="alert alert-primary border-0 small mb-3">
+              <i class="fas fa-scale-balanced me-1"></i> <strong>Karadağ Muhasebe & Fiskalizasyon Kuralı:</strong> Banka, Kasa ve Cari bakiyeleriniz <strong>01.01.${yeniYil}</strong> tarihine otomatik olarak <em>Početno stanje</em> (Açılış Bakiyesi) şeklinde devreder; sıfırlama yapılmaz. Gelir-Gider (P&L) tablosu ise ${yeniYil} seçildiğinde yeni dönem için sıfırdan başlar.
+          </div>
+
+          <div class="row g-2 mb-3">
+              <div class="col-md-6">
+                  <div class="p-3 rounded border bg-light h-100">
+                      <h6 class="fw-bold text-dark small border-bottom pb-1 mb-2"><i class="fas fa-file-invoice text-warning me-1"></i>${kapananYil} Kapanış & Kurumlar Vergisi Özeti</h6>
+                      <div class="d-flex justify-content-between small mb-1"><span>${kapananYil} Toplam Hasılat:</span><strong class="text-success">+${fmt(gelir2026)} €</strong></div>
+                      <div class="d-flex justify-content-between small mb-1"><span>${kapananYil} Toplam Gider:</span><strong class="text-danger">-${fmt(gider2026)} €</strong></div>
+                      <div class="d-flex justify-content-between small mb-1 border-top pt-1"><span>Vergi Öncesi Net Kâr:</span><strong class="text-dark">${fmt(netKar2026)} €</strong></div>
+                      <div class="d-flex justify-content-between small mb-1"><span>Tahmini Kurumlar V. (~%9):</span><strong class="text-danger">-${fmt(tahminiKurumlarVergisi)} €</strong></div>
+                      <div class="d-flex justify-content-between small border-top pt-1"><span>${yeniYil}'ye Devreden Net Kâr:</span><strong class="text-primary">${fmt(devredenDagitilabilirKar)} €</strong></div>
+                  </div>
+              </div>
+              <div class="col-md-6">
+                  <div class="p-3 rounded border bg-light h-100">
+                      <h6 class="fw-bold text-dark small border-bottom pb-1 mb-2"><i class="fas fa-rotate text-success me-1"></i>01.01.${yeniYil} Devreden Bilanço (Početno stanje)</h6>
+                      <div class="d-flex justify-content-between small mb-1"><span>Devreden Kasa & Banka:</span><strong class="text-dark">${fmt(devirBankaEur)} €</strong></div>
+                      <div class="d-flex justify-content-between small mb-1"><span>Devreden Müşteri Alacakları:</span><strong class="text-success">${fmt(devirAlacakEur)} €</strong></div>
+                      <div class="d-flex justify-content-between small mb-2"><span>Devreden Cari/Ortak Borçları:</span><strong class="text-danger">${fmt(devirBorcEur)} €</strong></div>
+                      <div class="p-1.5 rounded bg-white border small text-muted" style="font-size: 11px;">
+                          <i class="fas fa-hashtag text-primary me-1"></i><strong>e-Fatura Uyumu:</strong> 01.01.${yeniYil}'den itibaren <em>fiskalmn.me</em> fatura sıra numarası <strong>#1/${yeniYil}</strong> olarak yeniden başlar.
+                      </div>
+                  </div>
+              </div>
+          </div>
+
+          <div class="p-2.5 rounded border border-warning bg-warning-subtle small text-dark">
+              <strong><i class="fas fa-list-check me-1"></i>Tek Tıkla ${yeniYil} Resmi Yükümlülük Paketini Oluştur:</strong>
+              <ul class="mb-0 mt-1 ps-3" style="font-size: 11.5px;">
+                  <li><strong>Aralık ${kapananYil} IOPPD / Doprinosi</strong> vergi kaydı (Son ödeme: <strong>15.01.${yeniYil}</strong> - 121.94 €)</li>
+                  ${tahminiKurumlarVergisi > 0 ? `<li><strong>${kapananYil} Kurumlar Vergisi (Porez na dobit - PD)</strong> tahmini karşılık kaydı (Son ödeme: <strong>31.03.${yeniYil}</strong> - ${fmt(tahminiKurumlarVergisi)} €)</li>` : ''}
+                  <li><strong>31.03.${yeniYil}</strong> tarihli <em>"${kapananYil} Bilanço & Gelir Tablosu (Završni račun) ve Kurumlar Vergisi Beyanı"</em> resmi görev hatırlatması</li>
+              </ul>
+          </div>
+      `;
+
+      window._hesaplananKurumlar2026 = parseFloat(tahminiKurumlarVergisi.toFixed(2));
+      new bootstrap.Modal(document.getElementById('maliYilDevirModal')).show();
+  };
+
+  // 2027 Yasal Takvim ve Vergi/Görev Kayıtlarını Otomatik Açan Fonksiyon
+  window.maliYil2027Baslat = async function() {
+      try {
+          let eklenenler = [];
+
+          // 1. Aralık 2026 Doprinosi (Vadesi: 15 Ocak 2027)
+          const aralikDopVarMi = vergiListesi.some(v => v.donem === '2026-12' && (v.tur || '').includes('Doprinosi'));
+          if (!aralikDopVarMi) {
+              const ortakCari = cariListesi.find(c => (c.grup === 'Ortak' || c.grup === 'Calisan') && c.doprinosi > 0);
+              const dopTutar = ortakCari ? ortakCari.doprinosi : 121.94;
+              await addDoc(collection(db, "vergiler"), {
+                  tur: 'Maaş / SGK / Stopaj (Doprinosi)',
+                  donem: '2026-12',
+                  sonTarih: '2027-01-15',
+                  tutar: dopTutar,
+                  durum: 'Bekliyor',
+                  islemTarihi: serverTimestamp()
+              });
+              eklenenler.push("Aralık 2026 Doprinosi (Vade: 15.01.2027)");
+          }
+
+          // 2. 2026 Kurumlar Vergisi Tahakkuku (Vadesi: 31 Mart 2027)
+          const kvVarMi = vergiListesi.some(v => v.donem === '2026-12' && (v.tur || '').includes('Kurumlar'));
+          if (!kvVarMi && window._hesaplananKurumlar2026 > 0) {
+              await addDoc(collection(db, "vergiler"), {
+                  tur: 'Kurumlar Vergisi',
+                  donem: '2026-12',
+                  sonTarih: '2027-03-31',
+                  tutar: window._hesaplananKurumlar2026,
+                  durum: 'Bekliyor',
+                  islemTarihi: serverTimestamp()
+              });
+              eklenenler.push(`2026 Kurumlar Vergisi Karşılığı (${window._hesaplananKurumlar2026} € - Vade: 31.03.2027)`);
+          }
+
+          // 3. Završni Račun (Yıllık Bilanço & Poreska Uprava Beyanı - Son Gün 31.03.2027) Görevi
+          const bilancoGorevVarMi = gorevListesi.some(g => (g.baslik || '').includes('2026 Završni račun'));
+          if (!bilancoGorevVarMi) {
+              await addDoc(collection(db, "gorevler"), {
+                  baslik: '2026 Završni račun (Yıllık Bilanço & Kurumlar Vergisi Beyanı)',
+                  detay: 'Muhasebeci ile 2026 Bilans stanja / Bilans uspjeha ve PD beyannamesinin Poreska Uprava sistemine gönderilmesi.',
+                  sonTarih: '2027-03-31',
+                  durum: 'Bekliyor',
+                  islemTarihi: serverTimestamp()
+              });
+              eklenenler.push("31.03.2027 Yıllık Bilanço (Završni račun) Görevi");
+          }
+
+          // 4. 2027 e-Fatura Sıra Numarası Kontrol Görevi
+          const efaturaGorevVarMi = gorevListesi.some(g => (g.baslik || '').includes('2027 e-Fatura'));
+          if (!efaturaGorevVarMi) {
+              await addDoc(collection(db, "gorevler"), {
+                  baslik: '2027 e-Fatura (fiskalmn.me) #1/2027 Numara Sıfırlama Kontrolü',
+                  detay: '2027 yılının ilk faturası kesilirken fiskalmn.me üzerinde sıra numarasının #1/2027 olarak başladığının kontrolü.',
+                  sonTarih: '2027-01-05',
+                  durum: 'Bekliyor',
+                  islemTarihi: serverTimestamp()
+              });
+              eklenenler.push("2027 e-Fatura Sıra Kontrol Görevi");
+          }
+
+          bootstrap.Modal.getInstance(document.getElementById('maliYilDevirModal')).hide();
+          const dashSel = document.getElementById('dash_yil_secici');
+          if (dashSel) { dashSel.value = '2027'; window.dashboardCiz(); }
+
+          alert(eklenenler.length > 0
+              ? `2027 Mali Yılı Hazırlıkları Tamamlandı!\n\nEklenen Kayıtlar:\n- ${eklenenler.join('\n- ')}`
+              : "2027 Mali Yılı resmi kayıt ve görevleri zaten oluşturulmuş durumda. Görünüm 2027 yılına geçirildi.");
+      } catch (e) { alert("Hata: " + e.message); }
+  };
+
   window.kurlariGuncelle = async function() {
       try {
           // Açık kaynak ve ücretsiz döviz API'si (API Key gerektirmez)
@@ -1296,6 +1477,7 @@ ${y.metin}
 
   window.dashboardCiz = function() {
     if(!document.getElementById('dash_kasa_listesi')) return;
+    if(typeof window.yilSecicileriGuncelle === 'function') window.yilSecicileriGuncelle();
     let seciliYil = document.getElementById('dash_yil_secici') ? document.getElementById('dash_yil_secici').value : new Date().getFullYear().toString();
     let usdKur = parseFloat(document.getElementById('dash_usd_kur') ? document.getElementById('dash_usd_kur').value : 0.92) || 0.92;
 
@@ -2081,10 +2263,23 @@ ${y.metin}
             <tbody>`;
             
     let yuruyenBakiye = 0; let toplamBorc = 0; let toplamAlacak = 0; let gosterilenKayit = 0;
+    let devirBakiye = 0; let devirBasildi = false;
     
     tamHareketler.forEach(h => {
+        if(basTarih && h.tarih < basTarih) {
+            yuruyenBakiye += h.tutar;
+            devirBakiye = yuruyenBakiye;
+            return;
+        }
+        if(basTarih && !devirBasildi) {
+            devirBasildi = true;
+            if(Math.abs(devirBakiye) >= 0.01) {
+                gosterilenKayit++;
+                let dRenk = devirBakiye >= 0 ? 'text-success' : 'text-danger';
+                html += `<tr class="table-warning bg-opacity-25"><td class="small fw-bold">${basTarih}</td><td class="small fw-bold text-dark">Devir (Početno stanje)</td><td class="small text-muted">Önceki mali dönemden devreden açılış bakiyesi</td><td class="text-end fw-semibold">${devirBakiye > 0 ? devirBakiye.toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-semibold">${devirBakiye < 0 ? Math.abs(devirBakiye).toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-bold ${dRenk}">${Math.abs(devirBakiye).toFixed(2)} ${birim}</td><td class="d-print-none text-center">-</td></tr>`;
+            }
+        }
         yuruyenBakiye += h.tutar;
-        if(basTarih && h.tarih < basTarih) return;
         if(bitTarih && h.tarih > bitTarih) return;
 
         gosterilenKayit++;
@@ -3516,14 +3711,23 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       } else {
           let toplamGiris = 0; let toplamCikis = 0; let yuruyenBakiye = 0;
           let filtrelenenKayitSayisi = 0;
+          let devirBanka = 0; let devirBankaBasildi = false;
 
           tamHareketler.forEach(h => {
-              // Yürüyen bakiyeyi daima hesapla (Tarih filtresinden önce hesaplanmalı ki devir doğru olsun)
               let islemTutari = h.tur === 'Tahsilat' ? h.tutar : -h.tutar;
+              if(basTarih && h.tarihStr < basTarih) {
+                  yuruyenBakiye += islemTutari;
+                  devirBanka = yuruyenBakiye;
+                  return;
+              }
+              if(basTarih && !devirBankaBasildi) {
+                  devirBankaBasildi = true;
+                  if(Math.abs(devirBanka) >= 0.01) {
+                      filtrelenenKayitSayisi++;
+                      html += `<tr class="table-warning bg-opacity-25"><td class="small fw-bold">${basTarih.split('-').reverse().join('.')}</td><td class="small fw-bold text-dark">Devir</td><td class="small text-muted">Početno stanje</td><td class="small text-muted">Önceki dönemden devreden bakiye</td><td class="text-end fw-semibold text-success">${devirBanka > 0 ? devirBanka.toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-semibold text-danger">${devirBanka < 0 ? Math.abs(devirBanka).toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-bold text-primary">${devirBanka.toFixed(2)} ${birim}</td><td class="d-print-none text-center">-</td></tr>`;
+                  }
+              }
               yuruyenBakiye += islemTutari; 
-
-              // Filtreye uymuyorsa ekrana basma ama bakiyeye dahil et
-              if(basTarih && h.tarihStr < basTarih) return;
               if(bitTarih && h.tarihStr > bitTarih) return;
 
               filtrelenenKayitSayisi++;
@@ -3692,16 +3896,20 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       let yil = bugun.getFullYear();
       let donemStr = yil + "-" + String(ay).padStart(2, '0');
       
-      // Karadağ'da doprinosi genelde sonraki ayın 15'ine kadar ödenir
-      let gelecekAy = new Date(yil, bugun.getMonth() + 1, 15); 
-      let sonTarihStr = gelecekAy.toISOString().split('T')[0];
+      // Aralık (12. ay) ise sonraki ay Ocak (01) ve yıl + 1 olur (UTC saat kayması olmadan net 15'i)
+      let vadeYil = (ay === 12) ? (yil + 1) : yil;
+      let vadeAy = (ay === 12) ? 1 : (ay + 1);
+      let sonTarihStr = `${vadeYil}-${String(vadeAy).padStart(2, '0')}-15`;
+
+      const ortakCari = cariListesi.find(c => (c.grup === 'Ortak' || c.grup === 'Calisan') && c.doprinosi > 0);
+      const resmiDopTutar = ortakCari ? ortakCari.doprinosi : 121.94;
 
       document.getElementById('yeniVergiForm').reset(); 
       document.getElementById('v_id').value = '';
       document.getElementById('v_tur').value = 'Maaş / SGK / Stopaj (Doprinosi)';
       document.getElementById('v_donem').value = donemStr;
       document.getElementById('v_sonTarih').value = sonTarihStr;
-      document.getElementById('v_tutar').value = 125.00; // Asgari tutar (düzenlenebilir)
+      document.getElementById('v_tutar').value = resmiDopTutar;
 
       new bootstrap.Modal(document.getElementById('yeniVergiModal')).show();
   };
@@ -4558,6 +4766,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       const aktifTbody = document.getElementById('operasyonTabloGövdesi');
       const kapananTbody = document.getElementById('operasyonKapananTabloGövdesi');
       if(!aktifTbody) return;
+      if(typeof window.yilSecicileriGuncelle === 'function') window.yilSecicileriGuncelle();
       aktifTbody.innerHTML = ''; 
       if(kapananTbody) kapananTbody.innerHTML = '';
       
@@ -4707,7 +4916,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               kapananSayac++;
           }
 
-          let fBul = faturaNoTemiz ? faturaListesi.find(f => (f.faturaNo || '').replace(/^#+/, '') === faturaNoTemiz) : null;
+          let fBul = faturaNoTemiz ? (faturaListesi.find(f => (f.faturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz && (!opYil || !f.tarih || f.tarih.startsWith(opYil))) || faturaListesi.find(f => (f.faturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz)) : null;
           let faturaLinkHtml = fBul 
               ? `<a href="#" onclick="sayfaYukle('faturalar'); setTimeout(() => faturaDuzenleAc('${fBul.id}'), 250); return false;" class="badge bg-primary-subtle text-primary border border-primary-subtle text-decoration-none fw-bold px-2 py-1" title="Hizmet İhracatı Faturasını Aç">#${faturaNoTemiz}</a>` 
               : (faturaNoTemiz ? `<span class="badge bg-light text-dark border fw-bold px-2 py-1">#${faturaNoTemiz}</span>` : `<button class="btn btn-sm btn-outline-warning text-dark py-0 px-2 fw-bold d-print-none" style="font-size:10.5px;" onclick="operasyonFaturaKes('${op.id}')"><i class="fas fa-plus me-1"></i>Ft. Kes</button>`);
@@ -4719,8 +4928,11 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               ? `<button class="btn btn-sm btn-outline-warning py-0 px-1.5 me-1" title="Tekrar Aktif Listeye Al" onclick="operasyonHizliDurumDegistir('${op.id}', false)"><i class="fas fa-rotate-left"></i></button>`
               : `<button class="btn btn-sm btn-outline-success py-0 px-1.5 me-1" title="Tahsil Edildi Olarak Kapat" onclick="operasyonHizliDurumDegistir('${op.id}', true)"><i class="fas fa-check"></i></button>`;
 
-          // Aynı faturaya bağlı kaç operasyon olduğunu hesapla (Birleşik fatura rozeti için)
-          let kardesSayisi = faturaNoTemiz ? operasyonListesi.filter(x => String(x.evFaturaNo || x.cpaFaturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz).length : 0;
+          // Aynı yıl ve aynı faturaya bağlı kaç operasyon olduğunu hesapla (2026 #1 ile 2027 #1 karışmasın)
+          let kardesSayisi = faturaNoTemiz ? operasyonListesi.filter(x => {
+              let xYil = (x.evTarih || x.cpaTarih || x.sevkTarihi || '').split('-')[0];
+              return String(x.evFaturaNo || x.cpaFaturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz && (!opYil || !xYil || xYil === opYil);
+          }).length : 0;
           let birlesikRozet = kardesSayisi > 1 ? `<span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size:9.5px;" title="Bu faturada ${kardesSayisi} operasyon birleştirilmiş">${kardesSayisi}'li Ft.</span>` : '';
           let aktifChkHtml = !op.tahsilEdildi
               ? `<td class="text-center d-print-none" style="width:28px;"><input type="checkbox" class="form-check-input op-sec-chk cursor-pointer" value="${op.id}" ${(window.seciliOperasyonIdleri || []).includes(op.id) ? 'checked' : ''} onchange="opSecimToggle('${op.id}', this.checked)"></td>`
@@ -5086,14 +5298,20 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               kaydedilenId = yeniRef.id;
           }
 
-          // EĞER FATURA NO GİRİLMİŞSE: AYNI FATURA NUMARASINA BAĞLI TÜM KARDEŞ OPERASYONLARI BUL VE AÇIKLAMAYI HEPSİNİ KAPSAYACAK ŞEKİLDE BİRLEŞTİR!
+          // EĞER FATURA NO GİRİLMİŞSE: AYNI YIL VE AYNI FATURA NUMARASINA BAĞLI TÜM KARDEŞ OPERASYONLARI BUL VE BİRLEŞTİR!
           if (data.evFaturaNo && data.evFaturaNo.trim() !== "") {
               let fNoTemiz = data.evFaturaNo.replace(/^#+/, '').trim();
-              let mevcutFatura = faturaListesi.find(f => String(f.faturaNo || '').replace(/^#+/, '').trim() === fNoTemiz);
+              let kayitYili = (data.evTarih || data.sevkTarihi || '').split('-')[0];
+              let mevcutFatura = faturaListesi.find(f => String(f.faturaNo || '').replace(/^#+/, '').trim() === fNoTemiz && (!kayitYili || !f.tarih || f.tarih.startsWith(kayitYili)))
+                              || faturaListesi.find(f => String(f.faturaNo || '').replace(/^#+/, '').trim() === fNoTemiz);
 
               if (mevcutFatura) {
-                  // Bellekteki diğer kardeş operasyonları al + şu an kaydedilen güncel veriyi ekle
-                  let digerKardesler = operasyonListesi.filter(o => o.id !== kaydedilenId && String(o.evFaturaNo || o.cpaFaturaNo || '').replace(/^#+/, '').trim() === fNoTemiz);
+                  let digerKardesler = operasyonListesi.filter(o => {
+                      let oYil = (o.evTarih || o.cpaTarih || o.sevkTarihi || '').split('-')[0];
+                      return o.id !== kaydedilenId
+                          && String(o.evFaturaNo || o.cpaFaturaNo || '').replace(/^#+/, '').trim() === fNoTemiz
+                          && (!kayitYili || !oYil || oYil === kayitYili);
+                  });
                   let tumBagliOperasyonlar = [...digerKardesler, { id: kaydedilenId, ...data }];
 
                   let birlesik = window.birlesikOperasyonAciklamasiUret(tumBagliOperasyonlar);
@@ -5337,15 +5555,19 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                         <h2 class="mb-0 text-dark fw-bold" style="letter-spacing: -0.5px;">Yönetici Özeti</h2>
                         <small class="text-muted">Euro Veritas Doo — Konsolide Finansal & Operasyonel Gösterge Paneli</small>
                     </div>
-                    <div class="d-flex gap-2">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <button class="btn btn-outline-primary bg-white shadow-sm fw-bold px-2.5 py-1.5" onclick="maliYilDevirModalAc()" title="2026 Kapanış ve 2027 Mali Yıl Devir Sihirbazı">
+                            <i class="fas fa-calendar-check me-1"></i> 2027 Dönem & Devir
+                        </button>
                         <div class="d-flex align-items-center bg-white p-1 px-2 rounded shadow-sm border" title="USD/EUR Çevrim Kuru">
                             <i class="fas fa-euro-sign text-muted me-1"></i><small class="text-muted me-1">1$ =</small>
                             <input type="number" id="dash_usd_kur" class="form-control form-control-sm border-0 bg-transparent fw-bold p-0 text-center text-primary" value="0.92" step="0.01" style="width: 48px; outline:none; box-shadow:none;" onchange="dashboardCiz()">
                         </div>
                         <div class="d-flex align-items-center bg-white p-1.5 px-2 rounded shadow-sm border">
                             <i class="fas fa-calendar-alt text-muted me-2 ps-1"></i>
-                            <select class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4" id="dash_yil_secici" onchange="dashboardCiz()" style="width: 70px; outline:none; box-shadow:none;">
-                                <option value="${mevcutYil}">${mevcutYil}</option>
+                            <select class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4" id="dash_yil_secici" onchange="dashboardCiz()" style="width: 72px; outline:none; box-shadow:none;">
+                                <option value="${mevcutYil + 1}">${mevcutYil + 1}</option>
+                                <option value="${mevcutYil}" selected>${mevcutYil}</option>
                                 <option value="${mevcutYil - 1}">${mevcutYil - 1}</option>
                             </select>
                         </div>
@@ -5375,6 +5597,25 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                 </div>
                                 <h6 class="text-muted small fw-bold text-uppercase mb-3">Aktif Notlar</h6>
                                 <ul class="list-group list-group-flush" id="notlar_listesi"></ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MALİ YIL KAPANIŞ & 2027 DEVİR SİHİRBAZI MODALI -->
+                <div class="modal fade" id="maliYilDevirModal" tabindex="-1">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content border-0 shadow-lg">
+                            <div class="modal-header bg-dark text-white">
+                                <h6 class="modal-title fw-bold"><i class="fas fa-calendar-plus text-warning me-2"></i>Karadağ Mali Yıl Kapanış (2026) & Yeni Dönem (2027) Devir Sihirbazı</h6>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body p-4" id="devir_ozet_icerik"></div>
+                            <div class="modal-footer bg-light">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Kapat</button>
+                                <button type="button" class="btn btn-primary fw-bold px-4" onclick="maliYil2027Baslat()">
+                                    <i class="fas fa-rocket me-1"></i> 2027 Dönemini & Yasal Takvimi Aç
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -6779,6 +7020,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                         <div class="vr text-muted opacity-25"></div>
                         <select id="op_filtre_yil" class="form-select form-select-sm border-0 fw-bold text-dark shadow-none" style="width: 95px;" onchange="operasyonlariCiz()">
                             <option value="Tumu">Tüm Yıllar</option>
+                            <option value="${buYil + 1}">${buYil + 1}</option>
                             <option value="${buYil}">${buYil}</option>
                             <option value="${buYil - 1}">${buYil - 1}</option>
                         </select>
