@@ -3277,27 +3277,31 @@ ${y.metin}
       window.hesaplaKdv();
   };
 
-  window.faturaModalAc = function() {
-      document.getElementById('yeniFaturaForm').reset(); document.getElementById('f_id').value = '';
+  // Faturaya bağlanacak operasyon ID'lerini tutan geçici dizi
+  window.bekleyenFaturaOpIdleri = [];
+
+  window.faturaModalAc = function(koruOpBaglantisi = false) {
+      if (!koruOpBaglantisi) window.bekleyenFaturaOpIdleri = [];
+      document.getElementById('yeniFaturaForm').reset(); 
+      document.getElementById('f_id').value = '';
+      document.getElementById('f_tarih').value = new Date().toISOString().split('T')[0];
       if(document.getElementById('f_usd_tutar')) document.getElementById('f_usd_tutar').value = '';
       
       const cariSelect = document.getElementById('f_cariId');
       cariSelect.innerHTML = '<option value="">-- Cari Seçiniz --</option>';
       cariListesi.forEach(cari => { cariSelect.innerHTML += `<option value="${cari.id}">${cari.unvan} (${cari.grup === 'Alici' ? 'Müşteri' : 'Tedarikçi'})</option>`; });
       
-      // Aktif sekmeyi bul ve fatura yönünü otomatik seç
       let aktifSekme = document.querySelector('.fatura-tab-btn.active');
-      if(aktifSekme) {
+      if(aktifSekme && aktifSekme.getAttribute('data-tur') !== 'Proforma') {
           document.getElementById('f_tur').value = aktifSekme.getAttribute('data-tur');
       }
 
       window.kategorileriDoldur(); 
       document.getElementById('f_kategori').value = ''; 
-      
-      // Canlı pariteyi otomatik yükle
       window.faturaPariteGetir(false);
       
-      document.querySelector("#yeniFaturaModal .modal-title").innerHTML = "Yeni Fatura İşle";
+      let baslikEk = window.bekleyenFaturaOpIdleri.length > 1 ? ` (${window.bekleyenFaturaOpIdleri.length} Operasyon Birleştirildi)` : '';
+      document.querySelector("#yeniFaturaModal .modal-title").innerHTML = "Yeni Fatura İşle" + baslikEk;
       new bootstrap.Modal(document.getElementById('yeniFaturaModal')).show();
   };
 
@@ -3316,7 +3320,7 @@ ${y.metin}
       const aciklama = document.getElementById('f_aciklama').value || '';
       
       let isSatis = (tur === 'Satis' || tur === 'Ihracat' || tur === 'YerelSatis');
-      let defaultKat = isSatis ? 'Danışmanlık Geliri' : 'Genel Gider';
+      let defaultKat = isSatis ? 'Transport Commission' : 'Genel Gider';
       const kategori = document.getElementById('f_kategori').value.trim() || defaultKat;
 
       if(cariId === "" || faturaNo.trim() === "" || tarih === "" || tutar <= 0) { alert("Lütfen Cari, Fatura No, Tarih ve Tutar giriniz."); return; }
@@ -3332,17 +3336,29 @@ ${y.metin}
                   const eskiBakiyeIadesi = (eskiFatura.tur === 'Satis' || eskiFatura.tur === 'Ihracat' || eskiFatura.tur === 'YerelSatis') ? -eskiFatura.toplamTutar : eskiFatura.toplamTutar;
                   await updateDoc(doc(db, "cariler", eskiFatura.cariId), { bakiye: increment(eskiBakiyeIadesi) });
               }
-              await updateDoc(doc(db, "faturalar", id), { cariId: cariId, cariUnvan: secilenCari.unvan, faturaNo: faturaNo, tarih: tarih, tur: tur, paraBirimi: paraBirimi, tutar: tutar, kdvOran: kdvOran, kdvTutar: kdvTutar, toplamTutar: toplamTutar, aciklama: aciklama, kategori: kategori });
+              await updateDoc(doc(db, "faturalar", id), { cariId: cariId, cariUnvan: secilenCari.unvan, faturaNo: faturaNo, tarih: tarih, tur: tur, paraBirimi: paraBirimi, tutar: tutar, kdvOran: kdvOran, kdvTutar: kdvTutar, toplamTutar: toplamTutar, aciklama: aciklama, kategori: kategori, bagliOpIdleri: window.bekleyenFaturaOpIdleri || [] });
               await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(yeniBakiyeDegisimi) });
           } else {
-              await addDoc(collection(db, "faturalar"), { cariId: cariId, cariUnvan: secilenCari.unvan, faturaNo: faturaNo, tarih: tarih, tur: tur, paraBirimi: paraBirimi, tutar: tutar, kdvOran: kdvOran, kdvTutar: kdvTutar, toplamTutar: toplamTutar, aciklama: aciklama, kategori: kategori, durum: 'Bekliyor', islemTarihi: serverTimestamp() });
+              await addDoc(collection(db, "faturalar"), { cariId: cariId, cariUnvan: secilenCari.unvan, faturaNo: faturaNo, tarih: tarih, tur: tur, paraBirimi: paraBirimi, tutar: tutar, kdvOran: kdvOran, kdvTutar: kdvTutar, toplamTutar: toplamTutar, aciklama: aciklama, kategori: kategori, bagliOpIdleri: window.bekleyenFaturaOpIdleri || [], durum: 'Bekliyor', islemTarihi: serverTimestamp() });
               await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(yeniBakiyeDegisimi) });
+
+              // EĞER OPERASYONLARDAN (TEKLİ VEYA ÇOKLU) FATURA KESİLDİYSE TÜM SEÇİLİ OPERASYONLARA FATURA NO VE TARİHİ OTOMATİK YAZ
+              if (Array.isArray(window.bekleyenFaturaOpIdleri) && window.bekleyenFaturaOpIdleri.length > 0) {
+                  for (const opId of window.bekleyenFaturaOpIdleri) {
+                      await updateDoc(doc(db, "operasyonlar", opId), {
+                          evFaturaNo: faturaNo.trim(),
+                          cpaFaturaNo: faturaNo.trim(),
+                          evTarih: tarih
+                      });
+                  }
+                  window.seciliOperasyonIdleri = [];
+                  window.bekleyenFaturaOpIdleri = [];
+              }
           }
           bootstrap.Modal.getInstance(document.getElementById('yeniFaturaModal')).hide();
           document.getElementById('yeniFaturaForm').reset(); document.getElementById('f_id').value = '';
       } catch (error) { alert("Hata: " + error.message); } finally { kaydetBtn.innerHTML = "Faturayı İşle"; kaydetBtn.disabled = false; }
   };
-
   // ---------------- BANKA VE KASA İŞLEMLERİ ----------------
  window.bankaDuzenleAc = function(id) {
       const b = bankaListesi.find(x => x.id === id);
@@ -4421,6 +4437,105 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       if(modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
   };
 
+  // ---------------- ÇOKLU OPERASYON -> TEK FATURA BİRLEŞTİRME MOTORU ----------------
+  window.seciliOperasyonIdleri = [];
+
+  // Verilen operasyon listesini (1 veya N adet) kapsayan birleşik İngilizce fatura açıklaması üretir
+  window.birlesikOperasyonAciklamasiUret = function(opDizisi) {
+      if (!opDizisi || opDizisi.length === 0) return { aciklama: '', toplamEUR: 0, toplamUSD: 0, hepsiUsdMi: false, ortakKur: 0.92 };
+
+      let toplamEUR = 0;
+      let toplamUSD = 0;
+      let usdSayisi = 0;
+      let parcalar = [];
+
+      opDizisi.forEach(op => {
+          let pb = op.paraBirimi || 'EUR';
+          let sembol = pb === 'USD' ? '$' : '€';
+          let kur = parseFloat(op.kur) || (pb === 'USD' ? 0.92 : 1);
+          let komDoviz = parseFloat(op.komisyonTutar) || 0;
+          let komEur = pb === 'USD' ? (komDoviz * kur) : komDoviz;
+
+          toplamEUR += komEur;
+          if (pb === 'USD') { toplamUSD += komDoviz; usdSayisi++; }
+
+          let modIng = op.tasimaTuru === 'Denizyolu' ? 'Sea Freight' : (op.tasimaTuru === 'Havayolu' ? 'Air Freight' : 'Road Transport');
+          let refBilgi = op.tasimaTuru === 'Denizyolu'
+              ? [op.konteynerNo, op.bookingNo].filter(Boolean).join('/')
+              : (op.tasimaTuru === 'Havayolu' ? (op.ucusNo || '') : [op.yukNo, op.seferNo].filter(Boolean).join('/'));
+          let refStr = refBilgi ? ` (${refBilgi})` : '';
+
+          if (opDizisi.length === 1) {
+              // Tek operasyon açıklaması
+              let kurEk = pb === 'USD' ? ` (@ Parity: ${kur} = ${komEur.toFixed(2)} €)` : '';
+              parcalar.push(`${op.firma || '-'} - ${modIng} Commission${refStr}: ${komDoviz.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${sembol}${kurEk}`);
+          } else {
+              // Çoklu operasyonda her bir operasyonun net özeti
+              let tekilKurEk = (pb === 'USD' && usdSayisi !== opDizisi.length) ? ` (${komEur.toFixed(2)} €)` : '';
+              parcalar.push(`${op.firma || '-'} - ${modIng}${refStr}: ${komDoviz.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${sembol}${tekilKurEk}`);
+          }
+      });
+
+      let hepsiUsdMi = (usdSayisi === opDizisi.length && opDizisi.length > 0);
+      let ortakKur = (hepsiUsdMi && toplamUSD > 0) ? (toplamEUR / toplamUSD) : 1;
+      let sonAciklama = parcalar.join(' + ');
+
+      if (opDizisi.length > 1) {
+          if (hepsiUsdMi) {
+              sonAciklama += ` [Total Commission: ${toplamUSD.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} USD @ Parity: ${ortakKur.toFixed(4)} = ${toplamEUR.toFixed(2)} €]`;
+          } else {
+              sonAciklama += ` [Total Commission: ${toplamEUR.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} €]`;
+          }
+      }
+
+      return {
+          aciklama: sonAciklama,
+          toplamEUR: parseFloat(toplamEUR.toFixed(2)),
+          toplamUSD: parseFloat(toplamUSD.toFixed(2)),
+          hepsiUsdMi: hepsiUsdMi,
+          ortakKur: parseFloat(ortakKur.toFixed(4))
+      };
+  };
+
+  window.opSecimToggle = function(opId, checked) {
+      if (checked) {
+          if (!window.seciliOperasyonIdleri.includes(opId)) window.seciliOperasyonIdleri.push(opId);
+      } else {
+          window.seciliOperasyonIdleri = window.seciliOperasyonIdleri.filter(id => id !== opId);
+      }
+      document.querySelectorAll(`.op-sec-chk[value="${opId}"]`).forEach(el => { el.checked = checked; });
+      window.opTopluFaturaBarGuncelle();
+  };
+
+  window.opSecimleriTemizle = function() {
+      window.seciliOperasyonIdleri = [];
+      document.querySelectorAll('.op-sec-chk').forEach(el => { el.checked = false; });
+      window.opTopluFaturaBarGuncelle();
+  };
+
+  window.opTopluFaturaBarGuncelle = function() {
+      const bar = document.getElementById('op_toplu_fatura_bar');
+      if (!bar) return;
+      // Sadece silinmemiş mevcut operasyonları tut
+      window.seciliOperasyonIdleri = window.seciliOperasyonIdleri.filter(id => operasyonListesi.some(o => o.id === id));
+      const secililer = operasyonListesi.filter(o => window.seciliOperasyonIdleri.includes(o.id));
+
+      if (secililer.length === 0) {
+          bar.classList.add('d-none');
+          bar.classList.remove('d-flex');
+          return;
+      }
+
+      const ozet = window.birlesikOperasyonAciklamasiUret(secililer);
+      const nakliyeciler = [...new Set(secililer.map(o => (o.nakliyeFirma || '').trim()).filter(Boolean))];
+      const musteriler = [...new Set(secililer.map(o => (o.firma || '').trim()).filter(Boolean))];
+
+      bar.classList.remove('d-none');
+      bar.classList.add('d-flex');
+      document.getElementById('op_toplu_secili_adet').innerText = `${secililer.length} Operasyon Seçildi`;
+      document.getElementById('op_toplu_secili_detay').innerText = `Muhatap: ${nakliyeciler.join(', ') || musteriler.join(', ')} | Kapsam: ${musteriler.join(' + ')} | Toplam: ${ozet.toplamEUR.toLocaleString('en-US', {minimumFractionDigits:2})} €`;
+  };
+
   // Tek Tıkla Sefer Tahsilat Durumu Değiştirme (Hızlı Kapat / Geri Aç)
   window.operasyonHizliDurumDegistir = async function(id, yeniDurum) {
       const op = operasyonListesi.find(x => x.id === id);
@@ -4550,8 +4665,12 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                   if(op.paraBirimi === 'USD') bekleyenFtUSD += komisyonDoviz; else bekleyenFtEUR += komisyonDoviz;
 
                   let eurEk = op.paraBirimi === 'USD' ? `<div class="text-primary fw-semibold" style="font-size:10.5px;">≈ ${fmt2(komisyonEUR)} €</div>` : '';
+                  let chkDurum = (window.seciliOperasyonIdleri || []).includes(op.id) ? 'checked' : '';
                   faturaBekleyenHtml += `
                       <tr>
+                          <td class="text-center d-print-none" style="width:28px;">
+                              <input type="checkbox" class="form-check-input op-sec-chk cursor-pointer" value="${op.id}" ${chkDurum} onchange="opSecimToggle('${op.id}', this.checked)" title="Toplu fatura için seç">
+                          </td>
                           <td>
                               <div class="fw-bold text-dark text-truncate" style="max-width:145px;" title="${op.firma}">${op.firma || '-'}</div>
                               <small class="text-muted">${nakliyeci}</small>
@@ -4600,10 +4719,18 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               ? `<button class="btn btn-sm btn-outline-warning py-0 px-1.5 me-1" title="Tekrar Aktif Listeye Al" onclick="operasyonHizliDurumDegistir('${op.id}', false)"><i class="fas fa-rotate-left"></i></button>`
               : `<button class="btn btn-sm btn-outline-success py-0 px-1.5 me-1" title="Tahsil Edildi Olarak Kapat" onclick="operasyonHizliDurumDegistir('${op.id}', true)"><i class="fas fa-check"></i></button>`;
 
+          // Aynı faturaya bağlı kaç operasyon olduğunu hesapla (Birleşik fatura rozeti için)
+          let kardesSayisi = faturaNoTemiz ? operasyonListesi.filter(x => String(x.evFaturaNo || x.cpaFaturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz).length : 0;
+          let birlesikRozet = kardesSayisi > 1 ? `<span class="badge bg-info-subtle text-info border border-info-subtle ms-1" style="font-size:9.5px;" title="Bu faturada ${kardesSayisi} operasyon birleştirilmiş">${kardesSayisi}'li Ft.</span>` : '';
+          let aktifChkHtml = !op.tahsilEdildi
+              ? `<td class="text-center d-print-none" style="width:28px;"><input type="checkbox" class="form-check-input op-sec-chk cursor-pointer" value="${op.id}" ${(window.seciliOperasyonIdleri || []).includes(op.id) ? 'checked' : ''} onchange="opSecimToggle('${op.id}', this.checked)"></td>`
+              : '';
+
           let tr = `
               <tr>
+                  ${aktifChkHtml}
                   <td class="text-nowrap fw-medium">${opTarih !== '-' ? opTarih.split('-').reverse().join('.') : '-'}</td>
-                  <td>${faturaLinkHtml}</td>
+                  <td class="text-nowrap">${faturaLinkHtml}${birlesikRozet}</td>
                   <td>${modBadgeHtml}</td>
                   <td><span class="font-monospace text-secondary" style="font-size:0.72rem;">${tasimaOzet}</span></td>
                   <td>
@@ -4630,7 +4757,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
           else { aktifTbody.innerHTML += tr; }
       });
 
-      if(aktifTbody.innerHTML === '') aktifTbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Seçili kriterlere uygun aktif/bekleyen operasyon bulunmuyor.</td></tr>';
+      if(aktifTbody.innerHTML === '') aktifTbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-4">Seçili kriterlere uygun aktif/bekleyen operasyon bulunmuyor.</td></tr>';
       if(kapananTbody && kapananTbody.innerHTML === '') kapananTbody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">Seçili kriterlere uygun kapanmış operasyon bulunmuyor.</td></tr>';
 
       // Sekme Sayaç Rozetlerini Güncelle
@@ -4654,21 +4781,21 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       if(document.getElementById('lt_karlilik')) document.getElementById('lt_karlilik').innerText = '%' + genelKarlilik.toFixed(1);
       if(document.getElementById('lt_dosya_ozet')) document.getElementById('lt_dosya_ozet').innerText = `Toplam ${toplamDosya} Sefer (${aktifSayac} Açık / ${kapananSayac} Kapalı)`;
 
-      // 1. Tablo: Fatura Kesilmeyi Bekleyen Seferler + Dip Toplam
+      // 1. Tablo: Fatura Kesilmeyi Bekleyen Seferler + Dip Toplam (6 Sütunlu)
       if(document.getElementById('lt_fatura_bekleyen')) {
-          document.getElementById('lt_fatura_bekleyen').innerHTML = faturaBekleyenHtml || '<tr><td colspan="5" class="text-center text-muted py-4"><i class="fas fa-check-circle text-success me-1"></i> Fatura bekleyen sevkiyat bulunmuyor.</td></tr>';
+          document.getElementById('lt_fatura_bekleyen').innerHTML = faturaBekleyenHtml || '<tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-check-circle text-success me-1"></i> Fatura bekleyen sevkiyat bulunmuyor.</td></tr>';
       }
       if(document.getElementById('lt_fatura_bekleyen_foot')) {
           let ftFootDoviz = [bekleyenFtEUR > 0 ? `${fmt2(bekleyenFtEUR)} €` : '', bekleyenFtUSD > 0 ? `${fmt2(bekleyenFtUSD)} $` : ''].filter(Boolean).join(' + ');
           document.getElementById('lt_fatura_bekleyen_foot').innerHTML = faturaBekleyenSayac > 0 ? `
               <tr class="table-light border-top border-dark border-2">
-                  <td colspan="3" class="fw-bold text-dark small">TOPLAM FATURA BEKLEYEN (${faturaBekleyenSayac} Sefer)</td>
+                  <td colspan="4" class="fw-bold text-dark small">TOPLAM FATURA BEKLEYEN (${faturaBekleyenSayac} Sefer)</td>
                   <td class="text-end fw-bold text-success text-nowrap">${fmt2(bekleyenFtGenelEUR)} €<div class="text-muted fw-normal" style="font-size:10px;">${ftFootDoviz}</div></td>
                   <td class="d-print-none"></td>
               </tr>` : '';
       }
 
-      // 2. Tablo: Faturası Kesilmiş Tahsilat Bekleyenler + Dip Toplam
+      // 2. Tablo: Faturası Kesilmiş Tahsilat Bekleyenler + Dip Toplam (5 Sütunlu)
       let bekleyenHtml = '';
       bekleyenTahsilatListesi.sort((a,b) => b.eurTutar - a.eurTutar).forEach(b => {
           let eurEk = b.birim === '$' ? `<div class="text-primary fw-semibold" style="font-size:10.5px;">≈ ${fmt2(b.eurTutar)} €</div>` : '';
@@ -4688,7 +4815,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
           let riskFootDoviz = [riskEUR > 0 ? `${fmt2(riskEUR)} €` : '', riskUSD > 0 ? `${fmt2(riskUSD)} $` : ''].filter(Boolean).join(' + ');
           document.getElementById('lt_bekleyen_detay_foot').innerHTML = tahsilatBekleyenSayac > 0 ? `
               <tr class="table-light border-top border-dark border-2">
-                  <td colspan="3" class="fw-bold text-dark small">TOPLAM TAHSİLAT BEKLEYEN (${tahsilatBekleyenSayac} Fatura)</td>
+                  <td colspan="3" class="fw-bold text-dark small">TOPLAM TAHSİLAT BEKLEYEN (${tahsilatBekleyenSayac} Dosya)</td>
                   <td class="text-end fw-bold text-danger text-nowrap">${fmt2(riskGenelEUR)} €<div class="text-muted fw-normal" style="font-size:10px;">${riskFootDoviz}</div></td>
                   <td class="d-print-none"></td>
               </tr>` : '';
@@ -4875,6 +5002,8 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               }
           });
       }
+
+      window.opTopluFaturaBarGuncelle();
   };
 
   window.operasyonDuzenleAc = function(id) {
@@ -4949,16 +5078,29 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       };
 
       try {
-          if(id) await updateDoc(doc(db, "operasyonlar", id), data);
-          else await addDoc(collection(db, "operasyonlar"), data);
+          let kaydedilenId = id;
+          if(id) {
+              await updateDoc(doc(db, "operasyonlar", id), data);
+          } else {
+              const yeniRef = await addDoc(collection(db, "operasyonlar"), data);
+              kaydedilenId = yeniRef.id;
+          }
 
+          // EĞER FATURA NO GİRİLMİŞSE: AYNI FATURA NUMARASINA BAĞLI TÜM KARDEŞ OPERASYONLARI BUL VE AÇIKLAMAYI HEPSİNİ KAPSAYACAK ŞEKİLDE BİRLEŞTİR!
           if (data.evFaturaNo && data.evFaturaNo.trim() !== "") {
-              let sembol = data.paraBirimi === 'USD' ? '$' : '€';
-              let otoAciklama = `${data.firma} Commission: ${data.komisyonTutar.toLocaleString('en-US')} ${sembol}${data.paraBirimi === 'USD' ? ' (@ Parity: ' + data.kur + ' = ' + data.eurTutar.toFixed(2) + ' €)' : ''}`;
               let fNoTemiz = data.evFaturaNo.replace(/^#+/, '').trim();
               let mevcutFatura = faturaListesi.find(f => String(f.faturaNo || '').replace(/^#+/, '').trim() === fNoTemiz);
+
               if (mevcutFatura) {
-                  await updateDoc(doc(db, "faturalar", mevcutFatura.id), { aciklama: otoAciklama });
+                  // Bellekteki diğer kardeş operasyonları al + şu an kaydedilen güncel veriyi ekle
+                  let digerKardesler = operasyonListesi.filter(o => o.id !== kaydedilenId && String(o.evFaturaNo || o.cpaFaturaNo || '').replace(/^#+/, '').trim() === fNoTemiz);
+                  let tumBagliOperasyonlar = [...digerKardesler, { id: kaydedilenId, ...data }];
+
+                  let birlesik = window.birlesikOperasyonAciklamasiUret(tumBagliOperasyonlar);
+                  await updateDoc(doc(db, "faturalar", mevcutFatura.id), {
+                      aciklama: birlesik.aciklama,
+                      bagliOpIdleri: tumBagliOperasyonlar.map(o => o.id)
+                  });
               }
           }
           bootstrap.Modal.getInstance(document.getElementById('operasyonModal')).hide();
@@ -4970,48 +5112,70 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       try { await deleteDoc(doc(db, "operasyonlar", id)); } catch(e) { alert("Hata: " + e.message); }
   };
 
-  // DOĞRUDAN HİZMET İHRACATI FATURASI KESME ENTEGRASYONU
+  // TEKLİ VEYA ÇOKLU (BİRLEŞTİRİLMİŞ) OPERASYONDAN HİZMET İHRACATI FATURASI KESME
   window.operasyonFaturaKes = function(opId) {
-      const op = operasyonListesi.find(x => x.id === opId);
-      if(!op) return;
+      window.cokluOperasyonFaturaKes([opId]);
+  };
 
-      // 1. Faturalar sayfasına yönlen
+  window.seciliOperasyonlardanFaturaKes = function() {
+      if (!window.seciliOperasyonIdleri || window.seciliOperasyonIdleri.length === 0) {
+          alert("Lütfen faturalandırılacak en az 1 operasyon seçin.");
+          return;
+      }
+      window.cokluOperasyonFaturaKes([...window.seciliOperasyonIdleri]);
+  };
+
+  window.cokluOperasyonFaturaKes = function(opIdDizisi) {
+      const seciliOplar = operasyonListesi.filter(x => opIdDizisi.includes(x.id));
+      if (seciliOplar.length === 0) return;
+
+      // Nakliyeci farklılığı kontrolü (Uyarı amaçlı)
+      const nakliyeciler = [...new Set(seciliOplar.map(o => (o.nakliyeFirma || '').trim()).filter(Boolean))];
+      if (nakliyeciler.length > 1) {
+          if (!confirm(`Seçtiğiniz operasyonlarda farklı nakliye firmaları görünüyor (${nakliyeciler.join(' ve ')}).\nYine de tek faturada birleştirmek istiyor musunuz?`)) return;
+      }
+
+      // Fatura kaydedildiğinde otomatik bağlanacak operasyon ID'lerini belleğe al
+      window.bekleyenFaturaOpIdleri = seciliOplar.map(o => o.id);
+
+      // Birleşik tutar ve kapsamlı İngilizce açıklamayı üret
+      const birlesik = window.birlesikOperasyonAciklamasiUret(seciliOplar);
+
+      // Faturalar sayfasına geç ve modalı bağlantı korumalı aç
       sayfaYukle('faturalar');
 
       setTimeout(() => {
-          // 2. Fatura modalını aç
-          window.faturaModalAc();
-
-          // 3. Fatura yönünü zorla 'Hizmet İhracatı' yap
+          window.faturaModalAc(true);
           document.getElementById('f_tur').value = 'Ihracat';
 
-          // 4. Müşteriyi Cari Listesinde Ara ve Otomatik Seç
+          // Cari Seçimi: Önce Nakliye Firmasını (örn: MTS, TCT), bulamazsa Müşteri Firmayı Cari Listesinde ara
           let cariSelect = document.getElementById('f_cariId');
-          let cariBulundu = cariListesi.find(c => c.unvan.toLowerCase().includes(op.firma.toLowerCase()) || op.firma.toLowerCase().includes(c.unvan.toLowerCase()));
-          if(cariBulundu) {
-              cariSelect.value = cariBulundu.id;
+          let ilkOp = seciliOplar[0];
+          let arananNakliyeci = (ilkOp.nakliyeFirma || '').trim().toLowerCase();
+          let arananMusteri = (ilkOp.firma || '').trim().toLowerCase();
+
+          let cariBulundu = null;
+          if (arananNakliyeci) {
+              cariBulundu = cariListesi.find(c => c.unvan.toLowerCase().includes(arananNakliyeci) || arananNakliyeci.includes(c.unvan.toLowerCase()));
+          }
+          if (!cariBulundu && arananMusteri) {
+              cariBulundu = cariListesi.find(c => c.unvan.toLowerCase().includes(arananMusteri) || arananMusteri.includes(c.unvan.toLowerCase()));
+          }
+          if (cariBulundu) cariSelect.value = cariBulundu.id;
+
+          // Tutar, Parite ve Birleşik Açıklamayı Doldur
+          if (birlesik.hepsiUsdMi && document.getElementById('f_usd_tutar')) {
+              document.getElementById('f_usd_tutar').value = birlesik.toplamUSD.toFixed(2);
+              document.getElementById('f_usd_parite').value = birlesik.ortakKur.toFixed(4);
           }
 
-          // 5. Pariteyi ve Tutarı Hesapla (USD ise Euro karşılığı hesaplanır)
-          let kur = parseFloat(op.kur) || 0.92;
-          let faturaTutarEUR = op.paraBirimi === 'USD' ? (op.komisyonTutar * kur) : op.komisyonTutar;
-
-          document.getElementById('f_tutar').value = faturaTutarEUR.toFixed(2);
+          document.getElementById('f_tutar').value = birlesik.toplamEUR.toFixed(2);
           document.getElementById('f_paraBirimi').value = 'EUR';
-          document.getElementById('f_kdvOran').value = '0'; // İhracat %0 KDV
-
-          let tasimaBilgi = op.tasimaTuru === 'Denizyolu' ? (op.bookingNo || op.konteynerNo || op.gemiAdi || '') : (op.tasimaTuru === 'Havayolu' ? (op.ucusNo || '') : (op.seferNo || op.yukNo || ''));
-          let modIngilizce = op.tasimaTuru === 'Denizyolu' ? 'Sea Freight' : (op.tasimaTuru === 'Havayolu' ? 'Air Freight' : 'Road Transport');
-          let refParantez = tasimaBilgi ? ` (${tasimaBilgi})` : '';
-          let usdDetay = op.paraBirimi === 'USD' ? ` (@ Parity: ${kur} = ${faturaTutarEUR.toFixed(2)} €)` : '';
-          let sembol = op.paraBirimi === 'USD' ? '$' : '€';
-          document.getElementById('f_aciklama').value = `${op.firma} - ${modIngilizce} Commission${refParantez}: ${op.komisyonTutar.toLocaleString('en-US')} ${sembol}${usdDetay}`;
+          document.getElementById('f_kdvOran').value = '0';
+          document.getElementById('f_aciklama').value = birlesik.aciklama;
           document.getElementById('f_kategori').value = 'Transport Commission';
 
           window.hesaplaKdv();
-
-          // Bilgilendirme uyarısı
-          alert(`Operasyon Verileri Hizmet İhracatı Faturasına Aktarıldı!\n\nMüşteri: ${op.firma}\nKomisyon: ${op.komisyonTutar} ${op.paraBirimi}\nFatura Matrahı (EUR): ${faturaTutarEUR.toFixed(2)} €\n\nFatura numarasını girip kaydettikten sonra bu numarayı operasyona bağlayabilirsiniz.`);
       }, 250);
   };
 
@@ -6621,6 +6785,20 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                     </div>
                 </div>
 
+                <!-- ÇOKLU OPERASYON -> TEK FATURA BİRLEŞTİRME BARI (SEÇİM YAPILINCA OTOMATİK AÇILIR) -->
+                <div id="op_toplu_fatura_bar" class="d-none justify-content-between align-items-center p-2.5 px-3 mb-3 rounded-3 shadow-sm border border-primary d-print-none" style="background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 100%);">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary px-2.5 py-1.5 fs-6" id="op_toplu_secili_adet">0 Operasyon Seçildi</span>
+                        <span class="small fw-semibold text-dark" id="op_toplu_secili_detay"></span>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-secondary fw-semibold bg-white" onclick="opSecimleriTemizle()">Seçimi Temizle</button>
+                        <button class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" onclick="seciliOperasyonlardanFaturaKes()">
+                            <i class="fas fa-object-group me-1"></i> Seçilenleri Tek Faturada Birleştir
+                        </button>
+                    </div>
+                </div>
+
                 <!-- YAZDIRILABİLİR ANA KAPSAYICI ALAN -->
                 <div id="yazdirilacak-alan">
                     <!-- SADECE YAZDIRMADA GÖRÜNEN KURUMSAL ANTET BAŞLIĞI -->
@@ -6736,7 +6914,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                         <div class="table-responsive">
                                             <table class="table table-sm table-hover align-middle mb-0">
                                                 <thead>
-                                                    <tr><th>Müşteri / Nakliyeci</th><th>Mod</th><th>Sevk Tarihi</th><th class="text-end">Komisyon</th><th class="text-end d-print-none">Aksiyon</th></tr>
+                                                    <tr><th class="text-center d-print-none" style="width:28px;"><i class="fas fa-check-square text-muted"></i></th><th>Müşteri / Nakliyeci</th><th>Mod</th><th>Sevk Tarihi</th><th class="text-end">Komisyon</th><th class="text-end d-print-none">Aksiyon</th></tr>
                                                 </thead>
                                                 <tbody id="lt_fatura_bekleyen"></tbody>
                                                 <tfoot id="lt_fatura_bekleyen_foot"></tfoot>
@@ -6857,6 +7035,7 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                                     <table class="table table-hover align-middle mb-0">
                                         <thead>
                                             <tr>
+                                                <th class="text-center d-print-none" style="width:28px;"><i class="fas fa-check-square text-muted"></i></th>
                                                 <th>Tarih</th><th>Fatura (EV)</th><th>Mod</th><th>Konteyner / Referans</th>
                                                 <th>Müşteri (İthalatçı)</th><th>Nakliyeci</th>
                                                 <th class="text-end">Navlun</th><th class="text-end text-success">Komisyon</th>
