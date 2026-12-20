@@ -395,9 +395,8 @@
               if(document.getElementById('dash_ticker_text')) window.tickerGuncelle();
           });
 
-        // ---------------- RESMİ YAZIŞMALAR (DOPIS) İŞLEMLERİ ----------------
+// ---------------- RESMİ YAZIŞMALAR (DOPIS) İŞLEMLERİ ----------------
 
-  // Çoklu Dönem Geçici Listeleri (SGK ve Vergi İçin Manuel veya Bekleyenlerden Seçilenler)
   window.seciliSgkDonemleri = [];
   window.seciliVergiDonemleri = [];
 
@@ -466,18 +465,15 @@
           }
       }
 
-      // BEKLEYEN SGK / VERGİ LİSTELERİNİ DOLDUR
       window.yazismaBekleyenVergileriDoldur();
   };
 
-  // Vergi Ödemeleri Sekmesindeki Bekleyen Borçları Otomatik Checkbox Olarak Getirir
   window.yazismaBekleyenVergileriDoldur = function() {
-      // 1. Bekleyen Doprinosi / SGK Kayıtları
       const sgkBekleyenDiv = document.getElementById('y_sgk_bekleyen_list');
       if (sgkBekleyenDiv) {
           const bekleyenSgklar = vergiListesi.filter(v => v.durum === 'Bekliyor' && (v.tur || '').toLowerCase().includes('doprinosi'));
           if (bekleyenSgklar.length === 0) {
-              sgkBekleyenDiv.innerHTML = '<div class="text-muted small py-1">Vergi sekmesinde bekleyen Doprinosi kaydı yok. Aşağıdan manuel dönem ekleyebilirsiniz.</div>';
+              sgkBekleyenDiv.innerHTML = '<div class="text-muted small py-1">Vergi sekmesinde bekleyen Doprinosi kaydı yok. Yandan manuel ekleyebilirsiniz.</div>';
           } else {
               sgkBekleyenDiv.innerHTML = '';
               bekleyenSgklar.forEach(v => {
@@ -485,7 +481,7 @@
                   sgkBekleyenDiv.innerHTML += `
                       <label class="d-flex justify-content-between align-items-center py-1 px-2 rounded bg-white border mb-1 cursor-pointer" style="font-size: 0.75rem;">
                           <div class="d-flex align-items-center gap-2">
-                              <input class="form-check-input mt-0" type="checkbox" ${isChecked} onchange="yazismaSgkBekleyenToggle('${v.donem}', ${v.tutar}, this.checked)">
+                              <input class="form-check-input mt-0" type="checkbox" ${isChecked} onchange="window.yazismaSgkBekleyenToggle('${v.donem}', ${v.tutar}, this.checked)">
                               <span class="fw-bold text-dark">${v.donem} Dönemi</span>
                               <small class="text-muted">(Son: ${v.sonTarih || '-'})</small>
                           </div>
@@ -495,12 +491,11 @@
           }
       }
 
-      // 2. Bekleyen Diğer Vergi Kayıtları
       const vergiBekleyenDiv = document.getElementById('y_vergi_bekleyen_list');
       if (vergiBekleyenDiv) {
           const bekleyenVergiler = vergiListesi.filter(v => v.durum === 'Bekliyor' && !(v.tur || '').toLowerCase().includes('doprinosi'));
           if (bekleyenVergiler.length === 0) {
-              vergiBekleyenDiv.innerHTML = '<div class="text-muted small py-1">Vergi sekmesinde bekleyen vergi kaydı yok. Aşağıdan manuel dönem ekleyebilirsiniz.</div>';
+              vergiBekleyenDiv.innerHTML = '<div class="text-muted small py-1">Vergi sekmesinde bekleyen vergi kaydı yok. Yandan manuel ekleyebilirsiniz.</div>';
           } else {
               vergiBekleyenDiv.innerHTML = '';
               bekleyenVergiler.forEach(v => {
@@ -508,7 +503,7 @@
                   vergiBekleyenDiv.innerHTML += `
                       <label class="d-flex justify-content-between align-items-center py-1 px-2 rounded bg-white border mb-1 cursor-pointer" style="font-size: 0.75rem;">
                           <div class="d-flex align-items-center gap-2">
-                              <input class="form-check-input mt-0" type="checkbox" ${isChecked} onchange="yazismaVergiBekleyenToggle('${v.donem}', ${v.tutar}, '${(v.tur || '').replace(/'/g, '')}', this.checked)">
+                              <input class="form-check-input mt-0" type="checkbox" ${isChecked} onchange="window.yazismaVergiBekleyenToggle('${v.donem}', ${v.tutar}, '${(v.tur || '').replace(/'/g, '')}', this.checked)">
                               <span class="fw-bold text-dark">${v.donem}</span>
                               <span class="text-secondary">${v.tur}</span>
                           </div>
@@ -519,7 +514,6 @@
       }
   };
 
-  // SGK Çoklu Dönem Ekle / Çıkar Yardımcıları
   window.yazismaSgkBekleyenToggle = function(donem, tutar, eklensinMi) {
       if (eklensinMi) {
           if (!window.seciliSgkDonemleri.some(x => x.donem === donem)) {
@@ -559,7 +553,7 @@
       const kutu = document.getElementById('y_sgk_secili_etiketler');
       if (!kutu) return;
       if (window.seciliSgkDonemleri.length === 0) {
-          kutu.innerHTML = '<span class="text-muted small">Henüz dönem seçilmedi (Tek dönem için yukarıdan ay seçip "+ Dönem Ekle" butonuna basın veya bekleyenlerden işaretleyin).</span>';
+          kutu.innerHTML = '<span class="text-muted small">Henüz dönem eklenmedi.</span>';
           return;
       }
       let toplam = 0;
@@ -569,14 +563,13 @@
           const [y, m] = item.donem.split('-');
           html += `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 me-1 mb-1 d-inline-flex align-items-center gap-1" style="font-size:0.74rem;">
               <strong>${m}/${y}:</strong> ${item.tutar.toFixed(2)} €
-              <i class="fas fa-times-circle ms-1 cursor-pointer" onclick="yazismaSgkDonemSil('${item.donem}')" title="Kaldır"></i>
+              <i class="fas fa-times-circle ms-1 cursor-pointer" onclick="window.yazismaSgkDonemSil('${item.donem}')" title="Kaldır"></i>
           </span>`;
       });
       kutu.innerHTML = html;
       document.getElementById('y_tutar').value = toplam.toFixed(2);
   };
 
-  // Vergi Çoklu Dönem Ekle / Çıkar Yardımcıları
   window.yazismaVergiBekleyenToggle = function(donem, tutar, tur, eklensinMi) {
       if (eklensinMi) {
           if (!window.seciliVergiDonemleri.some(x => x.donem === donem)) {
@@ -632,7 +625,7 @@
           const [y, m] = item.donem.split('-');
           html += `<span class="badge bg-warning-subtle text-dark border border-warning px-2 py-1 me-1 mb-1 d-inline-flex align-items-center gap-1" style="font-size:0.74rem;">
               <strong>${m}/${y}:</strong> ${item.tutar.toFixed(2)} €
-              <i class="fas fa-times-circle ms-1 cursor-pointer text-danger" onclick="yazismaVergiDonemSil('${item.donem}')" title="Kaldır"></i>
+              <i class="fas fa-times-circle ms-1 cursor-pointer text-danger" onclick="window.yazismaVergiDonemSil('${item.donem}')" title="Kaldır"></i>
           </span>`;
       });
       kutu.innerHTML = html;
@@ -714,7 +707,6 @@
       }
 
       if (sablon === 'SGK_Doprinosi' && window.seciliSgkDonemleri.length === 0) {
-          // Bekleyen Doprinosi borçları varsa otomatik hepsini seçili getir (Kullanıcı isterse tikini kaldırabilir)
           const bekleyenSgklar = vergiListesi.filter(v => v.durum === 'Bekliyor' && (v.tur || '').toLowerCase().includes('doprinosi'));
           if (bekleyenSgklar.length > 0) {
               bekleyenSgklar.forEach(v => {
@@ -755,7 +747,21 @@
       }
   };
 
-  // ÇOKLU FATURA SEÇİLDİĞİNDE TOPLAM TUTARI, CARİYİ VE ŞABLONU ANINDA GÜNCELLE
+  // Faturadan Cari Bulucu (Önce ID ile arar, ID silinmiş/değişmişse Ünvandan otomatik eşleştirir)
+  window.faturadanCariBul = function(fatura) {
+      if (!fatura) return null;
+      if (fatura.cariId) {
+          const idIle = cariListesi.find(c => String(c.id) === String(fatura.cariId));
+          if (idIle) return idIle;
+      }
+      if (fatura.cariUnvan) {
+          const aranan = fatura.cariUnvan.trim().toLowerCase();
+          return cariListesi.find(c => (c.unvan || '').trim().toLowerCase() === aranan) || null;
+      }
+      return null;
+  };
+
+  // ÇOKLU FATURA SEÇİLDİĞİNDE TOPLAM TUTARI, CARİYİ VE DİLEKÇEYİ ANINDA GÜNCELLE
   window.yazismaCokluFaturaSecildi = function() {
       const seciliIdler = Array.from(document.querySelectorAll('.y-fatura-chk:checked')).map(cb => String(cb.value));
       const seciliFaturalar = faturaListesi.filter(f => seciliIdler.includes(String(f.id)));
@@ -768,8 +774,12 @@
           seciliFaturalar.forEach(f => { toplamTutar += (parseFloat(f.toplamTutar ?? f.tutar ?? 0) || 0); });
           document.getElementById('y_tutar').value = toplamTutar.toFixed(2);
 
-          const ilkFatura = seciliFaturalar[0];
-          if (ilkFatura.cariId) document.getElementById('y_cariId').value = ilkFatura.cariId;
+          // Cari kutusunu sadece gerçekten eşleşen cari varsa seç, yoksa mevcut seçimi silme!
+          const eslesenCari = window.faturadanCariBul(seciliFaturalar[0]);
+          const cSelect = document.getElementById('y_cariId');
+          if (eslesenCari && cSelect) {
+              cSelect.value = eslesenCari.id;
+          }
 
           const hizmetSelect = document.getElementById('y_hizmetTuru');
           if (hizmetSelect) {
@@ -787,7 +797,7 @@
 
           const bSelect = document.getElementById('y_bankaId');
           if (bSelect && !bSelect.value) {
-              const hedefBirim = ilkFatura.paraBirimi || 'EUR';
+              const hedefBirim = seciliFaturalar[0].paraBirimi || 'EUR';
               const uygunBanka = bankaListesi.find(b => b.tur !== 'Kasa' && (b.paraBirimi || 'EUR') === hedefBirim) || bankaListesi.find(b => b.tur !== 'Kasa');
               if (uygunBanka) bSelect.value = uygunBanka.id;
           }
@@ -795,7 +805,6 @@
           document.getElementById('y_tutar').value = '';
       }
 
-      // Fatura seçildiği anda dilekçe metnini tüm detaylarıyla yeniden üret
       window.yazismaSablonSec();
   };
 
@@ -813,18 +822,15 @@
       const v = kunyeVerisi;
       const banka = bankaListesi.find(b => b.id === bankaId);
 
-      // Seçili Faturaları Yakala (Hem yeni çoklu checkbox'tan hem varsa eski tekli kutudan)
+      // Seçili Faturaları Yakala
       const seciliFaturaIdler = Array.from(document.querySelectorAll('.y-fatura-chk:checked')).map(cb => String(cb.value));
-      const tekliEskiId = document.getElementById('y_faturaId')?.value;
-      if (seciliFaturaIdler.length === 0 && tekliEskiId) seciliFaturaIdler.push(String(tekliEskiId));
-
       const seciliFaturalar = faturaListesi
           .filter(f => seciliFaturaIdler.includes(String(f.id)))
           .sort((a,b) => (a.tarih || '').localeCompare(b.tarih || ''));
 
-      // Cariyi önce seçili faturadan, yoksa Cari kutusundan bul (Ülke, Vergi No, Adres çekmek için)
-      const aktifCariId = (seciliFaturalar[0] && seciliFaturalar[0].cariId) ? seciliFaturalar[0].cariId : cariId;
-      const cari = cariListesi.find(c => c.id === aktifCariId) || { unvan: '[ALICI FİRMA/İSİM]', bankaAdi: '[ALICI BANKA]', iban: '[ALICI IBAN]', vergiNo: '', ulke: '' };
+      // Cariyi faturadan (ID veya Ünvan ile) veya seçili dropdown'dan bul
+      const faturadanCari = seciliFaturalar.length > 0 ? window.faturadanCariBul(seciliFaturalar[0]) : null;
+      const cari = faturadanCari || cariListesi.find(c => c.id === cariId) || { unvan: '', bankaAdi: '', iban: '', vergiNo: '', ulke: '' };
       const personel = cariListesi.find(c => c.id === personelId);
 
       let bankaKurumAdi = 'HIPOTEKARNA BANKA AD PODGORICA';
@@ -861,9 +867,9 @@
           const paraBirimi = (ilkFatura && ilkFatura.paraBirimi) ? ilkFatura.paraBirimi : (banka ? banka.paraBirimi : 'EUR');
           const hizmetTuru = document.getElementById('y_hizmetTuru')?.value || 'Transport';
 
-          // Müşteri Ünvan, Vergi No ve Ülke Detaylarını Çek
-          const benzersizFirmalar = [...new Set(seciliFaturalar.map(f => f.cariUnvan).filter(Boolean))];
-          const gonderenFirma = benzersizFirmalar.length > 0 ? benzersizFirmalar.join(' / ') : (aktifCariId ? aliciUnvan : '[GÖNDEREN FİRMA]');
+          // Müşteri Ünvanını Doğrudan Faturanın Kendisinden Al (Cari silinmiş olsa bile bozulmaz!)
+          const faturaFirmalari = [...new Set(seciliFaturalar.map(f => (f.cariUnvan || '').trim()).filter(Boolean))];
+          const gonderenFirma = faturaFirmalari.length > 0 ? faturaFirmalari.join(' / ') : (cari.unvan || '[GÖNDEREN FİRMA]');
           const musteriVergiStr = cari.vergiNo ? ` (TIN / PIB: ${cari.vergiNo})` : '';
 
           let ulkeStr = 'Republike Turske';
@@ -888,10 +894,9 @@
 
           if (seciliFaturalar.length === 0) {
               konu = `Obavještenje o deviznom prilivu / Loro doznaka`;
-              metin = `Poštovani,\n\n[LÜTFEN YUKARIDAKİ LİSTEDEN ÖDEMESİ GELEN FATURA VEYA FATURALARI İŞARETLEYİNİZ — Fatura numarası, tarihi, hizmet açıklaması, müşteri kimliği ve tutar bilgileri otomatik olarak buraya işlenecektir.]`;
+              metin = `Poštovani,\n\n[Lütfen yukarıdaki yeşil çerçeveli listeden ödemesi gelen fatura veya faturaların kutucuğunu işaretleyiniz. Fatura numarası, tarih, müşteri ünvanı, açıklama ve toplam tutar otomatik olarak bu alana yazılacaktır.]`;
           } 
           else if (seciliFaturalar.length === 1) {
-              // TEK FATURA SEÇİLDİĞİNDE TÜM FATURA DETAYLARINI BAS
               const f = seciliFaturalar[0];
               const fNo = String(f.faturaNo || '').replace(/^#+/, '').trim();
               const fTarih = f.tarih ? f.tarih.split('-').reverse().join('.') : '-';
@@ -902,10 +907,9 @@
               const fPdvNotu = (parseFloat(f.kdvOran) || 0) === 0 ? `- Poreski tretman: Oslobođeno PDV-a shodno članu 42 stav 1 Zakona o PDV-u Crne Gore (Izvoz usluga).\n` : '';
 
               konu = `Obavještenje o deviznom prilivu / Loro doznaka (Faktura br. #${fNo} od ${fTarih}. god.)`;
-              metin = `Poštovani,\n\nOvim putem Vas obavještavamo o prispjelom deviznom prilivu iz inostranstva i u prilogu Vam dostavljamo fiskalizovanu fakturu sa kompletnim podacima za raspored sredstava:\n\nSpecifikacija priliva i fakture:\n- Nalogodavac (Kupac): ${f.cariUnvan || gonderenFirma}${musteriVergiStr}, iz ${ulkeStr}\n- Broj i datum fakture: Faktura br. #${fNo} od ${fTarih}. godine\n- Iznos fakture / priliva: ${fTutarDe} ${fBirim}\n${fAciklamaSatiri}- Osnov priliva: ${osnovPrilivaMetni}\n${fPdvNotu}\nMolimo Vas da navedena sredstva u iznosu od ${fTutarDe} ${fBirim} rasporedite na naš devizni / poslovni račun broj: ${gonderenYerelHesap} (IBAN: ${gonderenIban}).\n\nU prilogu dostavljamo kopiju fiskalizovane fakture br. #${fNo}.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
+              metin = `Poštovani,\n\nOvim putem Vas obavještavamo o prispjelom deviznom prilivu iz inostranstva i u prilogu Vam dostavljamo fiskalizovanu fakturu sa kompletnim podacima za raspored sredstava:\n\nSpecifikacija priliva i fakture:\n- Nalogodavac (Kupac): ${gonderenFirma}${musteriVergiStr}, iz ${ulkeStr}\n- Broj i datum fakture: Faktura br. #${fNo} od ${fTarih}. godine\n- Iznos fakture / priliva: ${fTutarDe} ${fBirim}\n${fAciklamaSatiri}- Osnov priliva: ${osnovPrilivaMetni}\n${fPdvNotu}\nMolimo Vas da navedena sredstva u iznosu od ${fTutarDe} ${fBirim} rasporedite na naš poslovni račun broj: ${gonderenYerelHesap} (IBAN: ${gonderenIban}).\n\nU prilogu dostavljamo kopiju fiskalizovane fakture br. #${fNo}.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
           } 
           else {
-              // ÇOKLU FATURA SEÇİLDİĞİNDE HER FATURANIN TÜM DETAYLARINI TEK TEK DÖKÜMLÜ BAS
               const faturaNolarStr = seciliFaturalar.map(f => `#${String(f.faturaNo || '').replace(/^#+/, '').trim()}`).join(', ');
               let hesaplananToplam = 0;
 
@@ -915,8 +919,8 @@
                   const fTutarNum = parseFloat(f.toplamTutar ?? f.tutar ?? 0) || 0;
                   hesaplananToplam += fTutarNum;
                   const fTutarDe = fTutarNum.toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-                  const fDetay = f.aciklama ? ` | Opis: ${f.aciklama}` : '';
-                  return `  ${i + 1}. Faktura br. #${fNo} (Datum: ${fTarih}. god.) — Iznos: ${fTutarDe} ${f.paraBirimi || paraBirimi}${fDetay}`;
+                  const fDetay = f.aciklama ? ` (${f.aciklama})` : '';
+                  return `  ${i + 1}. Faktura br. #${fNo} od ${fTarih}. god. — Iznos: ${fTutarDe} ${f.paraBirimi || paraBirimi}${fDetay}`;
               }).join('\n');
 
               const aktifToplamDe = (tutarVal > 0 ? tutarVal : hesaplananToplam).toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -952,7 +956,6 @@
           kurum = bankaKurumAdi;
 
           if (window.seciliSgkDonemleri.length <= 1) {
-              // TEK DÖNEM DOPRINOSI FORMATI
               const tekDonemRaw = window.seciliSgkDonemleri.length === 1 ? window.seciliSgkDonemleri[0].donem : (document.getElementById('y_sgkDonem')?.value || '');
               let donemFormatted = '[AA/YYYY]';
               if (tekDonemRaw) {
@@ -962,7 +965,6 @@
               konu = `Nalog za prenos - Porezi i doprinosi na zarade / IOPPD (${donemFormatted})`;
               metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava na ime poreza i obaveznih doprinosa za socijalno osiguranje (objedinjena naplata - IOPPD) za osnivača / izvršnog direktora kompanije:\n\nPrimalac: Poreska uprava Crne Gore (Jedinstveni račun poreza i doprinosa)\nBroj računa za uplatu: ${sgkHesapNo}\nIznos za uplatu: ${tutarStrDe} EUR\nObračunski period: ${donemFormatted}. godine\nOsiguranik (Direktor / Osnivač): ${sgkKisi}\nJMBG / Evidencioni broj osiguranika: ${sgkJmbg}\nPoziv na broj (PIB firme): ${pibNo}\nŠifra plaćanja: 253 (Uplata javnih prihoda / doprinosa)\nSvrha uplate: Objedinjena naplata poreza i doprinosa (IOPPD) za ${donemFormatted}. god. - PIB ${pibNo}\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
           } else {
-              // ÇOKLU DÖNEM (BİRLEŞTİRİLMİŞ GEÇMİŞ + GÜNCEL BORÇLAR) DOPRINOSI FORMATI
               const donemKisaList = window.seciliSgkDonemleri.map(d => {
                   const [y, m] = d.donem.split('-');
                   return `${m}/${y}`;
@@ -1047,7 +1049,7 @@
       const bankaId = document.getElementById('y_bankaId').value || '';
       const cariId = document.getElementById('y_cariId').value || '';
       const personelId = document.getElementById('y_personelId')?.value || '';
-      const faturaIdler = Array.from(document.querySelectorAll('.y-fatura-chk:checked')).map(cb => cb.value);
+      const faturaIdler = Array.from(document.querySelectorAll('.y-fatura-chk:checked')).map(cb => String(cb.value));
       const faturaId = faturaIdler[0] || '';
       const hizmetTuru = document.getElementById('y_hizmetTuru')?.value || 'Transport';
       const tutar = parseFloat(document.getElementById('y_tutar').value) || 0;
@@ -1132,10 +1134,9 @@
       document.getElementById('y_cariId').value = y.cariId || '';
       if (document.getElementById('y_personelId')) document.getElementById('y_personelId').value = y.personelId || y.cariId || '';
 
-      // Kayıtlı Çoklu Faturaları İşaretle
-      const kayitliFaturaIdler = Array.isArray(y.faturaIdler) ? y.faturaIdler : (y.faturaId ? [y.faturaId] : []);
+      const kayitliFaturaIdler = Array.isArray(y.faturaIdler) ? y.faturaIdler.map(String) : (y.faturaId ? [String(y.faturaId)] : []);
       document.querySelectorAll('.y-fatura-chk').forEach(cb => {
-          cb.checked = kayitliFaturaIdler.includes(cb.value);
+          cb.checked = kayitliFaturaIdler.includes(String(cb.value));
       });
       const sayacBadge = document.getElementById('y_secili_fatura_sayisi');
       if (sayacBadge) sayacBadge.innerText = `${kayitliFaturaIdler.length} Fatura Seçildi`;
@@ -1167,363 +1168,6 @@
       new bootstrap.Modal(document.getElementById('yeniYazismaModal')).show();
   };
 
-  window.yazismaAlanlariGuncelle = function() {
-      const sablon = document.getElementById('y_sablon').value;
-
-      const faturaAlani = document.getElementById('y_fatura_alani');
-      const personelMaasAlani = document.getElementById('y_personel_maas_alani');
-      const sgkAlani = document.getElementById('y_sgk_alani');
-      const vergiAlani = document.getElementById('y_vergi_alani');
-      const cariDiv = document.getElementById('y_cari_div');
-
-      if (faturaAlani) faturaAlani.style.display = (sablon === 'LoroDoznaka') ? 'flex' : 'none';
-      if (personelMaasAlani) personelMaasAlani.style.display = (sablon === 'MaasOdeme') ? 'flex' : 'none';
-      if (sgkAlani) sgkAlani.style.display = (sablon === 'SGK_Doprinosi') ? 'flex' : 'none';
-      if (vergiAlani) vergiAlani.style.display = (sablon === 'Vergi') ? 'flex' : 'none';
-      if (cariDiv) {
-          cariDiv.style.display = (sablon === 'SGK_Doprinosi' || sablon === 'Vergi' || sablon === 'MaasOdeme') ? 'none' : 'block';
-      }
-
-      const bSelect = document.getElementById('y_bankaId');
-      if (bSelect && !bSelect.value) {
-          const eurBanka = bankaListesi.find(b => b.tur !== 'Kasa' && (b.paraBirimi || 'EUR') === 'EUR') || bankaListesi.find(b => b.tur !== 'Kasa');
-          if (eurBanka) bSelect.value = eurBanka.id;
-      }
-
-      if (sablon === 'MaasOdeme') {
-          const pSelect = document.getElementById('y_personelId');
-          const calisanlar = cariListesi.filter(c => c.grup === 'Calisan' || c.grup === 'Ortak');
-          if (pSelect && !pSelect.value && calisanlar.length === 1) {
-              pSelect.value = calisanlar[0].id;
-          }
-          window.yazismaPersonelSecildi();
-      }
-
-      if (sablon === 'SGK_Doprinosi') {
-          const tutarInput = document.getElementById('y_tutar');
-          if (tutarInput && (!tutarInput.value || parseFloat(tutarInput.value) === 0)) {
-              const ortakCari = cariListesi.find(c => (c.grup === 'Ortak' || c.grup === 'Calisan') && c.doprinosi > 0);
-              tutarInput.value = ortakCari ? ortakCari.doprinosi : 121.94;
-          }
-      }
-  };
-
-  window.yazismaPersonelSecildi = function() {
-      const personelId = document.getElementById('y_personelId')?.value;
-      const donemStr = document.getElementById('y_maasDonem')?.value;
-      if (!personelId) return;
-
-      const personel = cariListesi.find(c => c.id === personelId);
-      if (!personel) return;
-
-      document.getElementById('y_cariId').value = personel.id;
-
-      if (typeof window.getKistMaas === 'function' && donemStr) {
-          const maasBilgi = window.getKistMaas(personel, donemStr);
-          if (maasBilgi && maasBilgi.netMaas > 0) {
-              document.getElementById('y_tutar').value = maasBilgi.netMaas.toFixed(2);
-          } else if (personel.netMaas > 0) {
-              document.getElementById('y_tutar').value = personel.netMaas;
-          }
-      } else if (personel.netMaas > 0) {
-          document.getElementById('y_tutar').value = personel.netMaas;
-      }
-  };
-
-  window.yazismaFaturaSecildi = function() {
-      const faturaId = document.getElementById('y_faturaId')?.value;
-      if (!faturaId) return;
-
-      const f = faturaListesi.find(x => x.id === faturaId);
-      if (!f) return;
-
-      if (f.cariId) document.getElementById('y_cariId').value = f.cariId;
-      document.getElementById('y_tutar').value = f.toplamTutar || f.tutar || 0;
-
-      const hizmetSelect = document.getElementById('y_hizmetTuru');
-      if (hizmetSelect) {
-          const metinKontrol = `${f.aciklama || ''} ${f.kategori || ''}`.toLowerCase();
-          if (metinKontrol.includes('muhasebe') || metinKontrol.includes('finans') || metinKontrol.includes('vergi') || metinKontrol.includes('accounting') || metinKontrol.includes('tax') || metinKontrol.includes('finance') || metinKontrol.includes('savjetovanje')) {
-              hizmetSelect.value = 'FinansMuhasebe';
-          } else if (metinKontrol.includes('yazılım') || metinKontrol.includes('yazilim') || metinKontrol.includes('software') || metinKontrol.includes('it')) {
-              hizmetSelect.value = 'YazilimIT';
-          } else if (metinKontrol.includes('danışmanlık') || metinKontrol.includes('danismanlik') || metinKontrol.includes('consult')) {
-              hizmetSelect.value = 'GenelDanismanlik';
-          } else {
-              hizmetSelect.value = 'Transport';
-          }
-      }
-
-      const bSelect = document.getElementById('y_bankaId');
-      if (bSelect && !bSelect.value) {
-          const hedefBirim = f.paraBirimi || 'EUR';
-          const uygunBanka = bankaListesi.find(b => b.tur !== 'Kasa' && (b.paraBirimi || 'EUR') === hedefBirim) || bankaListesi.find(b => b.tur !== 'Kasa');
-          if (uygunBanka) bSelect.value = uygunBanka.id;
-      }
-  };
-
-  window.yazismaSablonSec = function() {
-      const sablon = document.getElementById('y_sablon').value;
-      const bankaId = document.getElementById('y_bankaId').value;
-      const cariId = document.getElementById('y_cariId').value;
-      const personelId = document.getElementById('y_personelId')?.value || '';
-      const faturaId = document.getElementById('y_faturaId')?.value || '';
-      const tutarVal = parseFloat(document.getElementById('y_tutar').value) || 0;
-      const tutarStr = tutarVal > 0 ? tutarVal.toLocaleString('en-US', {minimumFractionDigits: 2}) : '[TUTAR]';
-      const tutarStrDe = tutarVal > 0 ? tutarVal.toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '[TUTAR]';
-
-      const maasDonemVal = document.getElementById('y_maasDonem')?.value || '';
-
-      const v = kunyeVerisi;
-      const banka = bankaListesi.find(b => b.id === bankaId);
-      const cari = cariListesi.find(c => c.id === cariId) || { unvan: '[ALICI FİRMA/İSİM]', bankaAdi: '[ALICI BANKA]', iban: '[ALICI IBAN]', vergiNo: '[ALICI PIB]', ulke: '' };
-      const personel = cariListesi.find(c => c.id === personelId);
-      const fatura = faturaListesi.find(f => f.id === faturaId);
-
-      let bankaKurumAdi = 'HIPOTEKARNA BANKA AD PODGORICA';
-      let gonderenYerelHesap = v.yerelHesap || '520-57627-48';
-      let gonderenIban = v.iban || 'ME25520042000002301240';
-
-      if (banka) {
-          gonderenYerelHesap = banka.yerelHesap || v.yerelHesap || '520-57627-48';
-          gonderenIban = banka.iban || v.iban || 'ME25520042000002301240';
-          if (banka.bankaAdi && banka.hesapAdi) {
-              bankaKurumAdi = `${banka.bankaAdi.toUpperCase()} - ${banka.hesapAdi.toUpperCase()}`;
-          } else if (banka.bankaAdi) {
-              bankaKurumAdi = banka.bankaAdi.toUpperCase();
-          } else if (banka.hesapAdi) {
-              bankaKurumAdi = banka.hesapAdi.toUpperCase();
-          }
-      }
-
-      let aliciUnvan = cari.unvan || '[ALICI FİRMA/İSİM]';
-      let aliciBanka = cari.bankaAdi || '[ALICI BANKA]';
-      let aliciIban = cari.iban || '[ALICI IBAN/ACCOUNT]';
-      let aliciPib = cari.vergiNo || '[ALICI PIB]';
-
-      let direktorTemiz = (v.direktor || 'TARIK GUN').split('(')[0].trim().toUpperCase();
-      let sirketUnvan = (v.tamUnvan || 'EURO VERITAS COLSUNTING D.O.O.').toUpperCase();
-      let pibNo = v.pib || '03791971';
-
-      let kurum = '';
-      let konu = '';
-      let metin = '';
-
-      if (sablon === 'LoroDoznaka') {
-          let faturaNo = fatura ? fatura.faturaNo : '[FATURA NO]';
-          let paraBirimi = (fatura && fatura.paraBirimi) ? fatura.paraBirimi : (banka ? banka.paraBirimi : 'EUR');
-          let gonderenFirma = fatura ? fatura.cariUnvan : (cariId ? aliciUnvan : '[GÖNDEREN FİRMA]');
-          let hizmetTuru = document.getElementById('y_hizmetTuru')?.value || 'Transport';
-          
-          let ulkeStr = 'Turske';
-          if (cari && cari.ulke) {
-              const u = cari.ulke.trim().toLowerCase();
-              if (u === 'turkey' || u === 'türkiye' || u === 'turkiye' || u === 'turska') ulkeStr = 'Turske';
-              else ulkeStr = cari.ulke;
-          }
-
-          let osnovPrilivaMetni = '- Osnov priliva: Provizija za posredovanje u međunarodnom transportu / Ostale poslovne i transportne usluge.';
-          if (hizmetTuru === 'FinansMuhasebe') {
-              osnovPrilivaMetni = '- Osnov priliva: Usluge finansijskog, računovodstvenog i poreskog savjetovanja (Šifra osnova: 305).';
-          } else if (hizmetTuru === 'GenelDanismanlik') {
-              osnovPrilivaMetni = '- Osnov priliva: Usluge poslovnog i menadžment savjetovanja / Ostale poslovne usluge (Šifra osnova: 310).';
-          } else if (hizmetTuru === 'YazilimIT') {
-              osnovPrilivaMetni = '- Osnov priliva: Računarske, softverske i informacione usluge (Šifra osnova: 282).';
-          }
-
-          kurum = banka && banka.bankaAdi ? `${banka.bankaAdi.toUpperCase()} - Međunarodni platni promet` : 'HIPOTEKARNA BANKA AD PODGORICA - Međunarodni platni promet';
-          konu = `Obavještenje o deviznom prilivu / Loro doznaka (Faktura br. #${faturaNo})`;
-          metin = `Poštovani,\n\nU prilogu Vam dostavljamo fiskalizovanu fakturu br. #${faturaNo} (iznos: ${tutarStrDe} ${paraBirimi}) za prispjeli priliv od komitenta ${gonderenFirma} iz ${ulkeStr}.\n\n${osnovPrilivaMetni}\n- Molimo Vas da sredstva rasporedite na naš račun u ${paraBirimi}: ${gonderenYerelHesap} (IBAN: ${gonderenIban}).\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
-      }
-      else if (sablon === 'MaasOdeme') {
-          let donemFormatted = '[AA/YYYY]';
-          if (maasDonemVal) {
-              const [mYil, mAy] = maasDonemVal.split('-');
-              donemFormatted = `${mAy}/${mYil}`;
-          }
-
-          const seciliKisi = personel || (cariId ? cariListesi.find(c => c.id === cariId) : null);
-          const pAdSoyad = seciliKisi ? seciliKisi.unvan : '[ÇALIŞAN AD SOYAD]';
-          const pKimlikNo = (seciliKisi && seciliKisi.vergiNo) ? seciliKisi.vergiNo : '[JMBG / PASAPORT NO]';
-          const pBanka = (seciliKisi && seciliKisi.bankaAdi) ? seciliKisi.bankaAdi : '[ÇALIŞAN BANKA ADI - Karttan Giriniz]';
-          const pHesapNo = (seciliKisi && seciliKisi.iban) ? seciliKisi.iban : '[ÇALIŞAN HESAP NO / IBAN - Karttan Giriniz]';
-          const pBirim = (seciliKisi && seciliKisi.paraBirimi) ? seciliKisi.paraBirimi : 'EUR';
-          const pPozisyon = (seciliKisi && seciliKisi.grup === 'Ortak') ? 'Izvršni direktor / Osnivač' : 'Zaposleni';
-
-          kurum = bankaKurumAdi;
-          konu = `Nalog za prenos novčanih sredstava - Isplata neto zarade (${donemFormatted})`;
-          metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava na ime isplate redovne neto zarade za obračunski period ${donemFormatted}. godine:\n\nPrimalac (Zaposleni): ${pAdSoyad} (${pPozisyon})\nJMBG / Broj pasoša: ${pKimlikNo}\nBanka primaoca: ${pBanka}\nBroj računa / IBAN primaoca: ${pHesapNo}\nNeto iznos za isplatu: ${tutarStrDe} ${pBirim}\nŠifra plaćanja: 240 (Zarade i druga primanja zaposlenih)\nPoziv na broj: ${pibNo}\nSvrha doznake: Isplata neto zarade za ${donemFormatted}. godine\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
-      }
-      else if (sablon === 'SGK_Doprinosi') {
-          const sgkDonemVal = document.getElementById('y_sgkDonem')?.value || '';
-          let donemFormatted = '[AA/YYYY]';
-          if (sgkDonemVal) {
-              const [sYil, sAy] = sgkDonemVal.split('-');
-              donemFormatted = `${sAy}/${sYil}`;
-          }
-          const sgkKisi = document.getElementById('y_sgkKisi')?.value || direktorTemiz;
-          const sgkJmbg = document.getElementById('y_sgkJmbg')?.value || '[JMBG / KİMLİK NO]';
-          const sgkHesapNo = document.getElementById('y_sgkHesapNo')?.value || '820-30000-74';
-
-          kurum = bankaKurumAdi;
-          konu = `Nalog za prenos - Porezi i doprinosi na zarade / IOPPD (${donemFormatted})`;
-          metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava na ime poreza i obaveznih doprinosa za socijalno osiguranje (objedinjena naplata - IOPPD) za osnivača / izvršnog direktora kompanije:\n\nPrimalac: Poreska uprava Crne Gore (Jedinstveni račun poreza i doprinosa)\nBroj računa za uplatu: ${sgkHesapNo}\nIznos za uplatu: ${tutarStrDe} EUR\nObračunski period: ${donemFormatted}. godine\nOsiguranik (Direktor / Osnivač): ${sgkKisi}\nJMBG / Evidencioni broj osiguranika: ${sgkJmbg}\nPoziv na broj (PIB firme): ${pibNo}\nŠifra plaćanja: 253 (Uplata javnih prihoda / doprinosa)\nSvrha uplate: Objedinjena naplata poreza i doprinosa (IOPPD) za ${donemFormatted}. god. - PIB ${pibNo}\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
-      }
-      else if (sablon === 'Vergi') {
-          const vergiTuru = document.getElementById('y_vergiTuru')?.value || 'PDV (Porez na dodatu vrijednost)';
-          const vergiTuruKisa = vergiTuru.split('(')[0].trim();
-          const vergiDonemVal = document.getElementById('y_vergiDonem')?.value || '';
-          let donemFormatted = '[AA/YYYY]';
-          if (vergiDonemVal) {
-              const [vYil, vAy] = vergiDonemVal.split('-');
-              donemFormatted = `${vAy}/${vYil}`;
-          }
-          const vergiHesapNo = document.getElementById('y_vergiHesapNo')?.value || '[RAČUN ZA UPLATU POREZA]';
-
-          kurum = bankaKurumAdi;
-          konu = `Nalog za prenos - Uplata poreza: ${vergiTuruKisa} (${donemFormatted})`;
-          metin = `Poštovani,\n\nMolimo Vas da sa našeg žiro računa broj: ${gonderenYerelHesap} izvršite prenos novčanih sredstava za uplatu poreskih obaveza kompanije:\n\nPrimalac: Poreska uprava Crne Gore\nVrsta poreza: ${vergiTuru}\nBroj računa za uplatu: ${vergiHesapNo}\nIznos za uplatu: ${tutarStrDe} EUR\nObračunski period: ${donemFormatted}. godine\nPoziv na broj (PIB firme): ${pibNo}\nŠifra plaćanja: 253 (Uplata javnih prihoda / poreza)\nSvrha uplate: Uplata ${vergiTuruKisa} za ${donemFormatted}. god. - PIB ${pibNo}\n\nMolimo Vas da nam nakon realizacije dostavite potvrdu o izvršenom plaćanju.\n\nSrdačan pozdrav,\n${direktorTemiz}\n${sirketUnvan}\nPIB: ${pibNo}`;
-      }
-      else if (sablon === 'EFT') {
-          kurum = bankaKurumAdi;
-          konu = 'Nalog za prenos novčanih sredstava (EFT / Doznaka)';
-          metin = `Poštovani,\n\nMolimo vas da sa našeg žiro računa broj: ${gonderenYerelHesap}\nizvršite prenos novčanih sredstava u iznosu od ${tutarStr} EUR na žiro račun primaoca:\n\nPrimalac: ${aliciUnvan}\nBanka primaoca: ${aliciBanka}\nŽiro račun primaoca: ${aliciIban}\nPIB primaoca: ${aliciPib}\nSvrha doznake: [ÖDEME AÇIKLAMASI / FATURA NO]\n\nUnaprijed zahvalni na saradnji.`;
-      } 
-      else if (sablon === 'ParaCekme') {
-          kurum = bankaKurumAdi;
-          konu = 'Zahtjev za isplatu gotovine sa računa';
-          metin = `Poštovani,\n\nOvim nalogom ovlašćujemo izvršnog direktora kompanije, ${(v.direktor || '[DİREKTÖR İSMİ]').split('(')[0].trim()}, da podigne gotovinu sa našeg žiro računa broj: ${gonderenYerelHesap}.\n\nIznos za podizanje: ${tutarStr} EUR\nSvrha podizanja gotovine: Materijalni troškovi / službeni put.\n\nMolimo da pripremite navedeni iznos.`;
-      } 
-      else if (sablon === 'BankaDopis') {
-          kurum = bankaKurumAdi;
-          konu = 'Zahtjev za izdavanje bankarske potvrde / izvoda';
-          metin = `Poštovani,\n\nMolimo vas da nam za potrebe poslovanja naše kompanije izdate zvaničnu bankarsku potvrdu o stanju i prometu na našem žiro računu broj: ${gonderenYerelHesap} za period od [BAŞLANGIÇ] do [BİTİŞ].\n\nPotvrdu možete dostaviti putem e-maila ili preuzeti lično u vašoj filijali.`;
-      } 
-      else if (sablon === 'DevletDopis') {
-          kurum = 'Poreska uprava Crne Gore / Centralni registar privrednih subjekata (CRPS)';
-          konu = 'Zahtjev za izdavanje potvrde o izmirenim poreskim obavezama';
-          metin = `Poštovani,\n\nObraćamo vam se sa zahtjevom za izdavanje Potvrde o izmirenim poreskim obavezama za našu kompaniju "${v.tamUnvan || 'Euro Veritas Doo'}", PIB: ${pibNo}.\n\nNavedena potvrda nam je potrebna radi [KULLANIM AMACI: Npr. produženja dozvole za boravak i rad / učešća na tenderu].\n\nPriložili dokaz o uplati administrativne takse.`;
-      }
-
-      if (kurum) document.getElementById('y_kurum').value = kurum;
-      if (konu) document.getElementById('y_konu').value = konu;
-      if (metin) document.getElementById('y_metin').value = metin;
-  };
-
-  window.yazismaKaydet = async function() {
-      const id = document.getElementById('y_id').value;
-      const tarih = document.getElementById('y_tarih').value;
-      const kurum = document.getElementById('y_kurum').value;
-      const konu = document.getElementById('y_konu').value;
-      const metin = document.getElementById('y_metin').value;
-      const sablon = document.getElementById('y_sablon').value;
-
-      const bankaId = document.getElementById('y_bankaId').value || '';
-      const cariId = document.getElementById('y_cariId').value || '';
-      const personelId = document.getElementById('y_personelId')?.value || '';
-      const faturaId = document.getElementById('y_faturaId')?.value || '';
-      const hizmetTuru = document.getElementById('y_hizmetTuru')?.value || 'Transport';
-      const tutar = parseFloat(document.getElementById('y_tutar').value) || 0;
-      const maasDonem = document.getElementById('y_maasDonem')?.value || '';
-
-      const sgkDonem = document.getElementById('y_sgkDonem')?.value || '';
-      const sgkKisi = document.getElementById('y_sgkKisi')?.value || '';
-      const sgkJmbg = document.getElementById('y_sgkJmbg')?.value || '';
-      const sgkHesapNo = document.getElementById('y_sgkHesapNo')?.value || '';
-
-      const vergiTuru = document.getElementById('y_vergiTuru')?.value || '';
-      const vergiDonem = document.getElementById('y_vergiDonem')?.value || '';
-      const vergiHesapNo = document.getElementById('y_vergiHesapNo')?.value || '';
-
-      if (!tarih || !kurum || !konu || !metin) {
-          alert("Lütfen tüm zorunlu alanları doldurun.");
-          return;
-      }
-
-      if (sgkJmbg) localStorage.setItem('ev_sgk_jmbg', sgkJmbg);
-      if (sgkHesapNo) localStorage.setItem('ev_sgk_hesap', sgkHesapNo);
-      if (vergiHesapNo) localStorage.setItem('ev_vergi_hesap', vergiHesapNo);
-
-      const data = {
-          tarih, kurum, konu, metin, sablon, bankaId, cariId, personelId, faturaId,
-          hizmetTuru, tutar, maasDonem, sgkDonem, sgkKisi, sgkJmbg, sgkHesapNo,
-          vergiTuru, vergiDonem, vergiHesapNo, olusturmaTarihi: serverTimestamp()
-      };
-
-      try {
-          if (id) await updateDoc(doc(db, "yazismalar", id), data);
-          else await addDoc(collection(db, "yazismalar"), data);
-          bootstrap.Modal.getInstance(document.getElementById('yeniYazismaModal')).hide();
-          alert("Resmi yazışma başarıyla kaydedildi.");
-      } catch (e) { alert("Hata: " + e.message); }
-  };
-
-  window.yazismalariCiz = function() {
-      const tbody = document.getElementById('yazismaTabloGovdesi');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-
-      if (yazismaListesi.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Henüz kayıtlı resmi yazışma bulunmuyor.</td></tr>';
-          return;
-      }
-
-      yazismaListesi.forEach(y => {
-          tbody.innerHTML += `
-              <tr>
-                  <td><strong>${y.tarih}</strong></td>
-                  <td><span class="fw-bold text-dark">${y.kurum}</span></td>
-                  <td>${y.konu}</td>
-                  <td><span class="badge bg-light text-dark border">${y.sablon || 'Serbest'}</span></td>
-                  <td class="text-end">
-                      <button class="btn btn-sm btn-outline-primary py-0 me-1" onclick="yazismaGoster('${y.id}')"><i class="fas fa-print me-1"></i> Görüntüle / Yazdır</button>
-                      <button class="btn btn-sm btn-outline-secondary py-0 me-1" onclick="yazismaDuzenleAc('${y.id}')"><i class="fas fa-edit"></i></button>
-                      <button class="btn btn-sm btn-outline-danger py-0" onclick="yazismaSil('${y.id}')"><i class="fas fa-trash"></i></button>
-                  </td>
-              </tr>
-          `;
-      });
-  };
-
-  window.yazismaDuzenleAc = function(id) {
-      const y = yazismaListesi.find(x => x.id === id);
-      if(!y) return;
-
-      document.getElementById('yeniYazismaForm').reset();
-      window.yazismaSelectDoldur();
-
-      document.getElementById('y_id').value = y.id;
-      document.getElementById('y_tarih').value = y.tarih || new Date().toISOString().split('T')[0];
-      document.getElementById('y_sablon').value = (y.sablon === 'EFT' && y.isMaas) ? 'MaasOdeme' : (y.sablon || 'Serbest');
-      document.getElementById('y_bankaId').value = y.bankaId || '';
-      document.getElementById('y_cariId').value = y.cariId || '';
-      if (document.getElementById('y_personelId')) document.getElementById('y_personelId').value = y.personelId || y.cariId || '';
-      if (document.getElementById('y_faturaId')) document.getElementById('y_faturaId').value = y.faturaId || '';
-      if (document.getElementById('y_hizmetTuru')) document.getElementById('y_hizmetTuru').value = y.hizmetTuru || 'Transport';
-      document.getElementById('y_tutar').value = y.tutar || '';
-
-      const bugun = new Date();
-      const buAyStr = `${bugun.getFullYear()}-${String(bugun.getMonth() + 1).padStart(2, '0')}`;
-      if (document.getElementById('y_maasDonem')) document.getElementById('y_maasDonem').value = y.maasDonem || buAyStr;
-
-      if (document.getElementById('y_sgkDonem')) document.getElementById('y_sgkDonem').value = y.sgkDonem || buAyStr;
-      if (document.getElementById('y_sgkKisi')) document.getElementById('y_sgkKisi').value = y.sgkKisi || '';
-      if (document.getElementById('y_sgkJmbg')) document.getElementById('y_sgkJmbg').value = y.sgkJmbg || '';
-      if (document.getElementById('y_sgkHesapNo')) document.getElementById('y_sgkHesapNo').value = y.sgkHesapNo || '';
-
-      if (document.getElementById('y_vergiTuru')) document.getElementById('y_vergiTuru').value = y.vergiTuru || 'PDV (Porez na dodatu vrijednost)';
-      if (document.getElementById('y_vergiDonem')) document.getElementById('y_vergiDonem').value = y.vergiDonem || buAyStr;
-      if (document.getElementById('y_vergiHesapNo')) document.getElementById('y_vergiHesapNo').value = y.vergiHesapNo || '';
-
-      window.yazismaAlanlariGuncelle();
-
-      document.getElementById('y_kurum').value = y.kurum || '';
-      document.getElementById('y_konu').value = y.konu || '';
-      document.getElementById('y_metin').value = y.metin || '';
-
-      new bootstrap.Modal(document.getElementById('yeniYazismaModal')).show();
-  };
-
   window.yazismaSil = async function(id) {
       if (!confirm("Bu resmi yazışmayı silmek istediğinize emin misiniz?")) return;
       try {
@@ -1532,7 +1176,6 @@
       } catch (e) { alert("Hata: " + e.message); }
   }; 
 
-  // Kurumsal Antetli Kağıtlı ve Kaşeli A4 Baskı Ekranı
   window.yazismaGoster = function(id) {
       const y = yazismaListesi.find(x => x.id === id);
       if (!y) return;
