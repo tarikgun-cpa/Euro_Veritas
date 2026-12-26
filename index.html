@@ -1024,7 +1024,7 @@
       let aliciPib = cari.vergiNo || '[ALICI PIB]';
 
       let direktorTemiz = (v.direktor || 'TARIK GUN').split('(')[0].trim().toUpperCase();
-      let sirketUnvan = (v.tamUnvan || 'EURO VERITAS COLSUNTING D.O.O.').toUpperCase();
+      let sirketUnvan = (v.tamUnvan || 'EURO VERITAS CONSULTING D.O.O.').toUpperCase();
       let pibNo = v.pib || '03791971';
 
       let kurum = '';
@@ -1362,7 +1362,7 @@
                   <img src="Euro Veritas Consulting.jpg" style="max-height: 145px; width: auto; object-fit: contain;" class="d-print-block">
               </div>
               <div class="col-7 text-end text-muted" style="font-size: 11px; line-height: 1.55;">
-                  <h6 class="fw-bold text-dark mb-1" style="font-size: 13px; letter-spacing: 0.3px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS COLSUNTING"'}</h6>
+                  <h6 class="fw-bold text-dark mb-1" style="font-size: 13px; letter-spacing: 0.3px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS CONSULTING"'}</h6>
                   <span>${v.adres || 'Slobode 80, PODGORICA MONTENEGRO'}</span><br>
                   <span><strong>PIB:</strong> ${v.pib || '03791971'} | <strong>Matični Broj:</strong> ${v.sicilNo || '51340456'}</span><br>
                   <span><strong>Tel:</strong> ${[v.telefon1, v.telefon2].filter(Boolean).join(' / ') || '+382 542 323 7477'} | <strong>E-mail:</strong> ${v.email1 || 'info@euroveritas.me'}</span><br>
@@ -3792,7 +3792,7 @@ ${y.metin}
           <div class="mt-5 pt-4 border-top border-2 border-light">
               <h6 class="fw-bold mb-3 text-dark">${t_pay}</h6>
               <div class="row text-muted" style="font-size: 12px;">
-                  <div class="col-md-6 mb-2"><strong class="text-dark">Beneficiary:</strong> ${v.primalac || v.tamUnvan || 'EURO VERITAS COLSUNTING D.O.O.'}</div>
+                  <div class="col-md-6 mb-2"><strong class="text-dark">Beneficiary:</strong> ${v.primalac || v.tamUnvan || 'EURO VERITAS CONSULTING D.O.O.'}</div>
                   <div class="col-md-6 mb-2"><strong class="text-dark">${t_bank}</strong> ${v.banka || 'Hipotekarna Banka AD Podgorica, Montenegro'}</div>
                   <div class="col-md-6 mb-2"><strong class="text-dark">SWIFT / BIC (Field 57A):</strong> <span class="font-monospace">${v.swift || 'HBBAMEPGXXX'}</span></div>
                   <div class="col-md-6 mb-2"><strong class="text-dark">EUR IBAN (Field 59A):</strong> <span class="font-monospace">${v.iban || 'ME25520042000002301240'}</span></div>
@@ -4888,7 +4888,7 @@ ${y.metin}
                   <img src="Euro Veritas Consulting.jpg" style="max-height: 95px; object-fit: contain;" class="d-print-block img-fluid">
               </div>
               <div class="col-sm-7 text-sm-end mt-3 mt-sm-0">
-                  <h6 class="fw-bold text-dark mb-1" style="font-size: 13px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS COLSUNTING"'}</h6>
+                  <h6 class="fw-bold text-dark mb-1" style="font-size: 13px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS CONSULTING"'}</h6>
                   <div class="text-muted" style="font-size: 11px;">PIB: ${v.pib || '03791971'} | Matični Broj: ${v.sicilNo || '51340456'} | ${v.adres || 'Slobode 80, PODGORICA MONTENEGRO'}</div>
                   <span class="badge bg-dark text-warning mt-2 px-3 py-1" style="font-size: 11px;">RAPOR DÖNEMİ: ${bas.split('-').reverse().join('.')} – ${bit.split('-').reverse().join('.')}</span>
               </div>
@@ -5070,7 +5070,7 @@ ${y.metin}
                   <div class="col-sm-5 col-12 text-center text-sm-start">
                       <img src="Euro Veritas Consulting.jpg" style="max-height: 130px; width: auto; object-fit: contain;" class="d-print-block img-fluid">                  </div>
                   <div class="col-sm-7 col-12 text-center text-sm-end text-muted" style="font-size: 11px; line-height: 1.5;">
-                      <h6 class="fw-bold text-dark mb-1" style="font-size: 13px; letter-spacing: 0.3px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS COLSUNTING"'}</h6>
+                      <h6 class="fw-bold text-dark mb-1" style="font-size: 13px; letter-spacing: 0.3px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS CONSULTING"'}</h6>
                       <span>${v.adres || 'Slobode 80, PODGORICA MONTENEGRO'}</span><br>
                       <span><strong>PIB:</strong> ${v.pib || '03791971'} | <strong>Matični Broj:</strong> ${v.sicilNo || '51340456'}</span><br>
                       <span><strong>Tel:</strong> ${telefonlar}</span><br>
@@ -5189,7 +5189,7 @@ ${y.metin}
                       <div class="row g-2">
                           <div class="col-md-6 col-12">
                               <span class="d-block text-uppercase fw-semibold text-muted" style="font-size: 9px;">Primalac / Beneficiary</span>
-                              <strong class="text-dark" style="font-size: 12px;">${v.primalac || v.tamUnvan || 'EURO VERITAS COLSUNTING D.O.O.'}</strong>
+                              <strong class="text-dark" style="font-size: 12px;">${v.primalac || v.tamUnvan || 'EURO VERITAS CONSULTING D.O.O.'}</strong>
                           </div>
                           <div class="col-md-6 col-12">
                               <span class="d-block text-uppercase fw-semibold text-muted" style="font-size: 9px;">Banka / Bank Name & Location</span>
@@ -5269,7 +5269,7 @@ ${y.metin}
       document.getElementById('k_web').value = v.web || ''; document.getElementById('k_sifreler').value = v.sifreler || '';
       
       // Yeni Uluslararası Ödeme Alanları
-      if(document.getElementById('k_primalac')) document.getElementById('k_primalac').value = v.primalac || 'EURO VERITAS COLSUNTING D.O.O.';
+      if(document.getElementById('k_primalac')) document.getElementById('k_primalac').value = v.primalac || 'EURO VERITAS CONSULTING D.O.O.';
       if(document.getElementById('k_korBanka')) document.getElementById('k_korBanka').value = v.korBanka || 'ERSTE GROUP BANK AG, VIENNA';
       if(document.getElementById('k_korSwift')) document.getElementById('k_korSwift').value = v.korSwift || 'GIBAATWG';
 
@@ -5293,7 +5293,7 @@ ${y.metin}
               web: document.getElementById('k_web').value, sifreler: document.getElementById('k_sifreler').value,
               
               // Yeni Kaydedilecek Alanlar
-              primalac: document.getElementById('k_primalac')?.value || 'EURO VERITAS COLSUNTING D.O.O.',
+              primalac: document.getElementById('k_primalac')?.value || 'EURO VERITAS CONSULTING D.O.O.',
               korBanka: document.getElementById('k_korBanka')?.value || 'ERSTE GROUP BANK AG, VIENNA',
               korSwift: document.getElementById('k_korSwift')?.value || 'GIBAATWG'
           });
@@ -5588,7 +5588,7 @@ ${y.metin}
 
       // Baskı Antet Bilgileri
       const v = kunyeVerisi || {};
-      if(document.getElementById('op_print_unvan')) document.getElementById('op_print_unvan').innerText = v.tamUnvan || 'D.O.O. "EURO VERITAS COLSUNTING"';
+      if(document.getElementById('op_print_unvan')) document.getElementById('op_print_unvan').innerText = v.tamUnvan || 'D.O.O. "EURO VERITAS CONSULTING"';
       if(document.getElementById('op_print_detay')) document.getElementById('op_print_detay').innerText = `PIB: ${v.pib || '03791971'} | Rapor Tarihi: ${new Date().toLocaleDateString('tr-TR')}`;
 
       // Filtre Değerleri
@@ -7268,7 +7268,7 @@ ${y.metin}
                                     <div class="row mb-3">
                                         <div class="col-md-6">
                                             <label class="form-label small text-muted">Primalac / Beneficiary (Firma Ünvanı)</label>
-                                            <input type="text" class="form-control" id="b_primalac" placeholder="EURO VERITAS COLSUNTING D.O.O.">
+                                            <input type="text" class="form-control" id="b_primalac" placeholder="EURO VERITAS CONSULTING D.O.O.">
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label small text-muted">Banka / Bank Name & Location</label>
@@ -7706,7 +7706,7 @@ ${y.metin}
 
                                     <h6 class="border-bottom pb-2 text-primary mt-3 fw-bold small"><i class="fas fa-university me-1"></i> Podaci za inostrana plaćanja / International Payments (EUR/USD)</h6>
                                     <div class="row mb-2">
-                                        <div class="col-md-6"><label class="form-label small text-muted">Primalac / Beneficiary</label><input type="text" class="form-control form-control-sm" id="k_primalac" placeholder="EURO VERITAS COLSUNTING D.O.O."></div>
+                                        <div class="col-md-6"><label class="form-label small text-muted">Primalac / Beneficiary</label><input type="text" class="form-control form-control-sm" id="k_primalac" placeholder="EURO VERITAS CONSULTING D.O.O."></div>
                                         <div class="col-md-6"><label class="form-label small text-muted">Banka / Bank Name & Location</label><input type="text" class="form-control form-control-sm" id="k_banka" placeholder="Hipotekarna Banka AD Podgorica, Montenegro"></div>
                                     </div>
                                     <div class="row mb-2">
@@ -8039,7 +8039,7 @@ ${y.metin}
                         <div class="d-flex justify-content-between align-items-center">
                             <img src="Euro Veritas Consulting.jpg" style="max-height: 75px; object-fit: contain;">
                             <div class="text-end">
-                                <h5 class="fw-bold text-dark mb-0" id="op_print_unvan">EURO VERITAS COLSUNTING D.O.O.</h5>
+                                <h5 class="fw-bold text-dark mb-0" id="op_print_unvan">EURO VERITAS CONSULTING D.O.O.</h5>
                                 <small class="text-muted d-block">OPERASYON VE LOJİSTİK YÖNETİM RAPORU</small>
                                 <small class="text-secondary fw-semibold" id="op_print_detay"></small>
                             </div>
