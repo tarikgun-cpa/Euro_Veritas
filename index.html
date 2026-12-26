@@ -1206,10 +1206,12 @@
           const ortakAd = (ortakKaydi && ortakKaydi.unvan) ? ortakKaydi.unvan.toUpperCase() : direktorTemiz;
           const ortakKimlik = (ortakKaydi && ortakKaydi.vergiNo) ? ortakKaydi.vergiNo : (localStorage.getItem('ev_sgk_jmbg') || '[PASAPORT / JMBG NO]');
           const tarihBelge = document.getElementById('y_tarih')?.value ? document.getElementById('y_tarih').value.split('-').reverse().join('.') : new Date().toLocaleDateString('tr-TR');
+          const temizSirketUnvan = sirketUnvan.replace(/^"+|"+$/g, '');
+          const temizBankaAdi = (banka && banka.bankaAdi) ? banka.bankaAdi.toUpperCase() : (v.banka ? v.banka.split(',')[0].toUpperCase() : 'HIPOTEKARNA BANKA AD PODGORICA');
 
-          kurum = `INTERNI UGOVOR — ${sirketUnvan} & OSNIVAČ (${ortakAd})`;
+          kurum = `INTERNI UGOVOR (${ortakAd} & ${v.unvan || 'EURO VERITAS DOO'})`;
           konu = `UGOVOR O KRATKOROČNOJ BESKAMATNOJ POZAJMICI OSNIVAČA ZA LIKVIDNOST (${tutarStrDe} EUR)`;
-          metin = `Zaključen dana ${tarihBelge}. godine u Podgorici, između:\n\n1. ${ortakAd}, osnivač sa 100% udjela u društvu (Broj pasoša / JMBG: ${ortakKimlik}), kao Zajmodavca (u daljem tekstu: Zajmodavac),\ni\n2. "${sirketUnvan}" Podgorica, sa sjedištem na adresi ${v.adres || 'Slobode 80, Podgorica'}, PIB: ${pibNo}, Matični broj: ${v.sicilNo || '51340456'}, koje zastupa izvršni direktor ${direktorTemiz}, kao Zajmoprimca (u daljem tekstu: Zajmoprimac).\n\nČlan 1. (Predmet ugovora)\nZajmodavac (osnivač) odobrava i uplaćuje Zajmoprimcu (svom privrednom društvu) novčanu pozajmicu u iznosu od ${tutarStrDe} EUR, u svrhu održavanja tekuće likvidnosti i finansiranja redovnih poslovnih obaveza društva.\n\nČlan 2. (Način uplate i šifra plaćanja)\nZajmodavac će navedeni iznos iz Člana 1 uplatiti na poslovni žiro račun Zajmoprimca broj: ${gonderenYerelHesap} (IBAN: ${gonderenIban}) kod ${bankaKurumAdi}, sa naznakom svrhe: "Uplata pozajmice osnivača za likvidnost po Ugovoru od ${tarihBelge}. god." (Šifra plaćanja: 280 / 560).\n\nČlan 3. (Kamatna stopa)\nUgovorne strane saglasno utvrđuju da je ova pozajmica BESKAMATNA (kamata iznosi 0,00%), te Zajmoprimac nema obavezu obračuna niti plaćanja kamate Zajmodavcu.\n\nČlan 4. (Rok i način vraćanja pozajmice)\nZajmoprimac se obavezuje da primljeni iznos pozajmice od ${tutarStrDe} EUR vrati Zajmodavcu najkasnije u roku od 12 (dvanaest) mjeseci od dana uplate, odnosno ranije — parcijalno ili u cjelosti — kada to finansijske mogućnosti i likvidnost društva dozvole, prenosom sa žiro računa društva na račun Zajmodavca (svrha: "Povraćaj pozajmice osnivača").\n\nČlan 5. (Završne odredbe)\nOvaj ugovor je sačinjen u 3 (tri) istovjetna primjerka: jedan za banku, jedan za računovodstvo društva i jedan za Zajmodavca.\n\nZAJMOPRIMAC (Za Društvo):                                      ZAJMODAVAC (Osnivač):\n___________________________                                      ___________________________\n${sirketUnvan}                                      ${ortakAd}\nIzvršni direktor: ${direktorTemiz}`;
+          metin = `Zaključen dana ${tarihBelge}. godine u Podgorici, između:\n\n1. ${ortakAd}, osnivač sa 100% udjela u društvu (Broj pasoša / ID: ${ortakKimlik}), kao Zajmodavca (u daljem tekstu: Zajmodavac),\ni\n2. D.O.O. "${temizSirketUnvan}", sa sjedištem na adresi ${v.adres || 'Slobode 80, Podgorica'}, PIB: ${pibNo}, Matični broj: ${v.sicilNo || '51340456'}, koje zastupa izvršni direktor ${direktorTemiz}, kao Zajmoprimca (u daljem tekstu: Zajmoprimac).\n\nČlan 1. (Predmet ugovora)\nZajmodavac (osnivač) odobrava i uplaćuje Zajmoprimcu (svom privrednom društvu) kratkoročnu novčanu pozajmicu u iznosu od ${tutarStrDe} EUR, isključivo u svrhu održavanja tekuće likvidnosti i izmirenja redovnih poslovnih obaveza društva.\n\nČlan 2. (Način uplate)\nZajmodavac će iznos iz Člana 1 uplatiti na poslovni račun Zajmoprimca broj: ${gonderenYerelHesap} (IBAN: ${gonderenIban}) kod ${temizBankaAdi}, sa naznakom svrhe plaćanja: "Uplata pozajmice osnivača za likvidnost po Ugovoru od ${tarihBelge}. god." (Šifra plaćanja: 280 / 560).\n\nČlan 3. (Kamatna stopa)\nUgovorne strane saglasno utvrđuju da je ova pozajmica BESKAMATNA (kamata iznosi 0,00%), te Zajmoprimac nema obavezu obračuna niti plaćanja kamate Zajmodavcu.\n\nČlan 4. (Rok i način vraćanja pozajmice)\nZajmoprimac se obavezuje da primljeni iznos pozajmice od ${tutarStrDe} EUR vrati Zajmodavcu najkasnije u roku od 12 (dvanaest) mjeseci od dana uplate, odnosno ranije — parcijalno (u više rata) ili u cjelosti — kada to finansijske mogućnosti i likvidnost društva dozvole, bezgotovinskim prenosom sa poslovnog računa društva na račun Zajmodavca ili isplatom u skladu sa propisima (svrha: "Povraćaj pozajmice osnivača").\n\nČlan 5. (Završne odredbe)\nOvaj ugovor stupa na snagu danom potpisivanja i sačinjen je u 3 (tri) istovjetna primjerka: jedan za poslovnu banku, jedan za računovodstvo Zajmoprimca i jedan za Zajmodavca.`;
       }
 
       if (kurum) document.getElementById('y_kurum').value = kurum;
@@ -1275,21 +1277,31 @@
       tbody.innerHTML = '';
 
       if (yazismaListesi.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Henüz kayıtlı resmi yazışma bulunmuyor.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Henüz kayıtlı resmi yazışma veya kontrat bulunmuyor.</td></tr>';
           return;
       }
 
+      const sablonEtiketMap = {
+          'PozajmicaKontrat': { ad: 'Pozajmica Kontratı', cls: 'bg-purple text-dark border-primary-subtle', bg: '#ede9fe', color: '#6d28d9' },
+          'LoroDoznaka':      { ad: 'Loro Doznaka',       cls: '', bg: '#ecfdf5', color: '#047857' },
+          'MaasOdeme':        { ad: 'Maaş Talimatı',      cls: '', bg: '#f0f9ff', color: '#0369a1' },
+          'SGK_Doprinosi':    { ad: 'IOPPD / SGK',        cls: '', bg: '#fef2f2', color: '#dc2626' },
+          'Vergi':            { ad: 'Vergi Talimatı',     cls: '', bg: '#fffbeb', color: '#b45309' }
+      };
+
       yazismaListesi.forEach(y => {
+          let tFmt = y.tarih ? y.tarih.split('-').reverse().join('.') : '-';
+          let st = sablonEtiketMap[y.sablon] || { ad: y.sablon || 'Serbest', bg: '#f1f5f9', color: '#334155' };
           tbody.innerHTML += `
               <tr>
-                  <td><strong>${y.tarih}</strong></td>
-                  <td><span class="fw-bold text-dark">${y.kurum}</span></td>
-                  <td>${y.konu}</td>
-                  <td><span class="badge bg-light text-dark border">${y.sablon || 'Serbest'}</span></td>
-                  <td class="text-end">
-                      <button class="btn btn-sm btn-outline-primary py-0 me-1" onclick="yazismaGoster('${y.id}')"><i class="fas fa-print me-1"></i> Görüntüle / Yazdır</button>
-                      <button class="btn btn-sm btn-outline-secondary py-0 me-1" onclick="yazismaDuzenleAc('${y.id}')"><i class="fas fa-edit"></i></button>
-                      <button class="btn btn-sm btn-outline-danger py-0" onclick="yazismaSil('${y.id}')"><i class="fas fa-trash"></i></button>
+                  <td class="text-nowrap fw-bold text-dark ps-3">${tFmt}</td>
+                  <td style="max-width: 260px;"><div class="fw-bold text-dark text-truncate" title="${y.kurum}">${y.kurum}</div></td>
+                  <td style="max-width: 340px;"><div class="text-secondary text-truncate" title="${y.konu}">${y.konu}</div></td>
+                  <td class="text-nowrap"><span class="badge rounded-pill px-2.5 py-1 fw-semibold" style="background:${st.bg}; color:${st.color}; font-size:0.68rem;">${st.ad}</span></td>
+                  <td class="text-end text-nowrap pe-3">
+                      <button class="btn btn-sm btn-outline-primary py-0.5 px-2.5 me-1 fw-semibold" onclick="yazismaGoster('${y.id}')"><i class="fas fa-print me-1"></i>Görüntüle / Yazdır</button>
+                      <button class="btn btn-sm btn-light border py-0.5 px-2 me-1 text-secondary" onclick="yazismaDuzenleAc('${y.id}')" title="Düzenle"><i class="fas fa-pen"></i></button>
+                      <button class="btn btn-sm btn-light border py-0.5 px-2 text-danger" onclick="yazismaSil('${y.id}')" title="Sil"><i class="fas fa-trash"></i></button>
                   </td>
               </tr>
           `;
@@ -1362,54 +1374,50 @@
 
       let refNo = y.id ? `EV-${y.id.substring(0,8).toUpperCase()}` : 'EV-000000';
       let tarihFormatted = y.tarih ? y.tarih.split('-').reverse().join('.') : new Date().toLocaleDateString('tr-TR');
+      let isKontrat = (y.sablon === 'PozajmicaKontrat' || (y.konu || '').toUpperCase().includes('UGOVOR O'));
+      let ortakKaydi = cariListesi.find(c => c.grup === 'Ortak');
+      let ortakAdTemiz = (ortakKaydi && ortakKaydi.unvan) ? ortakKaydi.unvan.toUpperCase() : (v.direktor || 'TARIK GUN').split('(')[0].trim().toUpperCase();
 
-      let html = `
-      <div id="yazdirilacak-alan" class="p-5 bg-white shadow-sm rounded border" style="min-height: 297mm; max-width: 210mm; margin: auto; color: #0f172a; font-family: 'Inter', Arial, sans-serif;">
-          
-          <!-- RESMİ ANTET BAŞLIĞI -->
-          <div class="row mb-3 align-items-center pb-3 border-bottom border-2 border-dark">
-              <div class="col-5">
-                  <img src="Euro Veritas Consulting.jpg" style="max-height: 145px; width: auto; object-fit: contain;" class="d-print-block">
-              </div>
-              <div class="col-7 text-end text-muted" style="font-size: 11px; line-height: 1.55;">
-                  <h6 class="fw-bold text-dark mb-1" style="font-size: 13px; letter-spacing: 0.3px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS CONSULTING"'}</h6>
-                  <span>${v.adres || 'Slobode 80, PODGORICA MONTENEGRO'}</span><br>
-                  <span><strong>PIB:</strong> ${v.pib || '03791971'} | <strong>Matični Broj:</strong> ${v.sicilNo || '51340456'}</span><br>
-                  <span><strong>Tel:</strong> ${[v.telefon1, v.telefon2].filter(Boolean).join(' / ') || '+382 542 323 7477'} | <strong>E-mail:</strong> ${v.email1 || 'info@euroveritas.me'}</span><br>
-                  <span><strong>Web:</strong> ${v.web || 'www.euroveritas.me'}</span>
-              </div>
+      // EĞER KONTRAT İSE DİLEKÇE KUTULARINI GİZLE, ORTALI RESMİ SÖZLEŞME BAŞLIĞI VE ÇİFT İMZA BLOĞU KULLAN
+      let ustMuhatapBolumu = isKontrat ? `
+          <div class="text-center my-4 py-2.5 px-3 rounded border-top border-bottom border-2 border-dark" style="background-color:#f8fafc;">
+              <h5 class="fw-bold text-dark text-uppercase mb-1" style="font-size: 14.5px; letter-spacing: 0.6px;">UGOVOR O KRATKOROČNOJ BESKAMATNOJ POZAJMICI OSNIVAČA ZA LIKVIDNOST</h5>
+              <small class="text-secondary fw-semibold">Broj ugovora: ${refNo} &nbsp;|&nbsp; Datum: ${tarihFormatted}. godine</small>
           </div>
-
-          <!-- DOKÜMAN REF NO VE TARİH BARI -->
-          <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-light" style="font-size: 12px;">
-              <div>
-                  <span class="text-uppercase text-muted fw-bold">Broj / Ref:</span>
-                  <strong class="text-dark ms-1">${refNo}</strong>
-              </div>
-              <div>
-                  <strong class="text-dark">Podgorica, ${tarihFormatted}. godine</strong>
-              </div>
-          </div>
-
-          <!-- MUHATAP KURUM KUTUSU (PRIMALAC) -->
+      ` : `
           <div class="mb-4 p-3 rounded" style="background-color: #f8fafc; border-left: 4px solid #1e293b; border-top: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
               <span class="text-uppercase fw-bold text-muted d-block mb-1" style="font-size: 10px; letter-spacing: 0.5px;">PRIMALAC / PRIMA:</span>
               <h5 class="fw-bold text-dark text-uppercase mb-1" style="font-size: 15px; letter-spacing: 0.3px;">${y.kurum}</h5>
               <span class="text-secondary small fw-medium">PODGORICA, CRNA GORA</span>
           </div>
-
-          <!-- KONU BARI (PREDMET) -->
           <div class="mb-4 p-2 bg-light rounded border border-light" style="font-size: 13px;">
               <strong class="text-dark text-uppercase me-1">PREDMET:</strong>
               <span class="fw-bold text-dark">${y.konu}</span>
           </div>
+      `;
 
-          <!-- DİLEKÇE METNİ -->
-          <div class="mb-5 text-dark" style="font-size: 13.5px; line-height: 1.85; white-space: pre-wrap; text-align: justify; min-height: 110mm;">
-${y.metin}
+      // Eski kayıtlarda metin sonuna eklenmiş kayık imza satırı varsa otomatik temizle
+      let temizMetin = (y.metin || '').split('\nZAJMOPRIMAC (Za Društvo):')[0].trim();
+
+      let altImzaBolumu = isKontrat ? `
+          <div class="row mt-5 pt-4 text-center align-items-end">
+              <div class="col-6">
+                  <span class="small fw-bold text-uppercase text-secondary d-block mb-5" style="font-size:11px;">ZAJMOPRIMAC (Za Društvo)</span>
+                  <div id="kase-alani" data-border-type="top" style="border-top: 1px solid #333; width: 85%; margin: 0 auto;" class="pt-2 position-relative">
+                      <img id="kase-gorseli" src="Kase.jpg" class="d-none position-absolute" style="max-height: 120px; top: -65px; left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 5; mix-blend-mode: multiply;">
+                      <strong class="small text-dark d-block">${v.unvan || 'EURO VERITAS DOO'}</strong>
+                      <span class="small text-muted" style="font-size: 10.5px;">Izvršni direktor: ${ortakAdTemiz}</span>
+                  </div>
+              </div>
+              <div class="col-6">
+                  <span class="small fw-bold text-uppercase text-secondary d-block mb-5" style="font-size:11px;">ZAJMODAVAC (Osnivač - Fizičko lice)</span>
+                  <div style="border-top: 1px solid #333; width: 85%; margin: 0 auto;" class="pt-2">
+                      <strong class="small text-dark d-block">${ortakAdTemiz}</strong>
+                      <span class="small text-muted" style="font-size: 10.5px;">Osnivač (Sopstveni potpis)</span>
+                  </div>
+              </div>
           </div>
-
-          <!-- KAŞE VE İMZA ALANI -->
+      ` : `
           <div class="row mt-5 pt-4 justify-content-end text-center">
               <div class="col-6">
                   <div id="kase-alani" data-border-type="top" style="border-top: 1px solid #333; width: 85%; margin-left: auto;" class="pt-2 position-relative">
@@ -1419,11 +1427,37 @@ ${y.metin}
                   </div>
               </div>
           </div>
+      `;
+
+      let html = `
+      <div id="yazdirilacak-alan" class="p-5 bg-white shadow-sm rounded border" style="min-height: 297mm; max-width: 210mm; margin: auto; color: #0f172a; font-family: 'Inter', Arial, sans-serif;">
+          <div class="row mb-3 align-items-center pb-3 border-bottom border-2 border-dark">
+              <div class="col-5">
+                  <img src="Euro Veritas Consulting.jpg" style="max-height: 125px; width: auto; object-fit: contain;" class="d-print-block">
+              </div>
+              <div class="col-7 text-end text-muted" style="font-size: 11px; line-height: 1.55;">
+                  <h6 class="fw-bold text-dark mb-1" style="font-size: 12.5px; letter-spacing: 0.2px;">${v.tamUnvan || 'D.O.O. "EURO VERITAS CONSULTING"'}</h6>
+                  <span>${v.adres || 'Slobode 80, PODGORICA MONTENEGRO'}</span><br>
+                  <span><strong>PIB:</strong> ${v.pib || '03791971'} | <strong>Matični Broj:</strong> ${v.sicilNo || '51340456'}</span><br>
+                  <span><strong>Tel:</strong> ${[v.telefon1, v.telefon2].filter(Boolean).join(' / ') || '+382 67 530 098'} | <strong>E-mail:</strong> ${v.email1 || 'info@euroveritas.me'}</span><br>
+                  <span><strong>Web:</strong> ${v.web || 'www.euroveritas.me'}</span>
+              </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-light" style="font-size: 11.5px;">
+              <div><span class="text-uppercase text-muted fw-bold">Broj / Ref:</span> <strong class="text-dark ms-1">${refNo}</strong></div>
+              <div><strong class="text-dark">Podgorica, ${tarihFormatted}. godine</strong></div>
+          </div>
+
+          ${ustMuhatapBolumu}
+
+          <div class="mb-4 text-dark" style="font-size: 13px; line-height: 1.75; white-space: pre-wrap; text-align: justify; min-height: 95mm;">${temizMetin}</div>
+
+          ${altImzaBolumu}
       </div>
 
-      <!-- BUTONLAR (SADECE EKRANDA GÖRÜNÜR) -->
       <div class="mt-4 d-print-none text-center">
-          <button class="btn btn-warning shadow-sm me-2 fw-bold" onclick="kaseToggle()"><i class="fas fa-stamp me-1"></i> Kaşe Ekle / Kaldır</button>
+          <button class="btn btn-warning shadow-sm me-2 fw-bold" onclick="kaseToggle()"><i class="fas fa-stamp me-1"></i> Şirket Kaşesi Ekle / Kaldır</button>
           <button class="btn btn-secondary shadow-sm px-4 me-2 fw-bold" onclick="window.print()"><i class="fas fa-print me-1"></i> Yazdır / PDF Kaydet</button>
           <button class="btn btn-outline-danger px-4 fw-bold" onclick="sayfaYukle('yazismalar')">Geri Dön</button>
       </div>
@@ -3708,38 +3742,58 @@ ${y.metin}
       if (!iTbody || !yTbody || !aTbody) return; 
       iTbody.innerHTML = ""; yTbody.innerHTML = ""; aTbody.innerHTML = "";
       
+      const fmt2 = (n) => (parseFloat(n) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
       faturaListesi.forEach(fatura => {
           let sembol = fatura.paraBirimi === 'USD' ? '$' : '€';
-          let islemButonlari = `<button class="btn btn-sm btn-outline-secondary py-0 me-1" title="Kopyala" onclick="faturaKopyalaAc('${fatura.id}')"><i class="fas fa-copy"></i></button><button class="btn btn-sm btn-outline-primary py-0 me-1" title="Düzenle" onclick="faturaDuzenleAc('${fatura.id}')"><i class="fas fa-edit"></i></button><button class="btn btn-sm btn-outline-danger py-0" title="Sil" onclick="faturaSil('${fatura.id}', '${fatura.cariId}', '${fatura.tur}', ${fatura.toplamTutar})"><i class="fas fa-trash"></i></button>`;
-          let krt = fatura.kategori ? `<span class="badge bg-light text-dark border ms-1" style="font-size:10px;">${fatura.kategori}</span>` : '';
-          let aciklamaT = fatura.aciklama ? `<span class="small text-muted">${fatura.aciklama}</span> ${krt}` : krt;
+          let fNoTemiz = String(fatura.faturaNo || '').replace(/^#+/, '').trim();
+          let tarihFmt = fatura.tarih ? fatura.tarih.split('-').reverse().join('.') : '-';
+
+          let islemButonlari = `
+              <button class="btn btn-sm btn-light border py-0.5 px-2 me-1 text-secondary" title="Kopyala" onclick="faturaKopyalaAc('${fatura.id}')"><i class="fas fa-copy"></i></button>
+              <button class="btn btn-sm btn-light border py-0.5 px-2 me-1 text-primary" title="Düzenle" onclick="faturaDuzenleAc('${fatura.id}')"><i class="fas fa-pen"></i></button>
+              <button class="btn btn-sm btn-light border py-0.5 px-2 text-danger" title="Sil" onclick="faturaSil('${fatura.id}', '${fatura.cariId}', '${fatura.tur}', ${fatura.toplamTutar})"><i class="fas fa-trash"></i></button>`;
+          
+          let krt = fatura.kategori ? `<span class="badge bg-light text-secondary border ms-1 fw-semibold" style="font-size:10px;">${fatura.kategori}</span>` : '';
+          let aciklamaT = fatura.aciklama ? `<span class="small text-secondary">${fatura.aciklama}</span> ${krt}` : krt;
           
           let html = `<tr>
-                  <td>${fatura.faturaNo}</td><td>${fatura.tarih}</td><td><span class="text-truncate d-inline-block" style="max-width: 150px;">${fatura.cariUnvan}</span></td>
-                  <td>${aciklamaT}</td>
-                  <td>${fatura.tutar.toFixed(2)} ${sembol}</td><td>${fatura.kdvTutar.toFixed(2)} ${sembol}</td>
-                  <td class="fw-bold text-dark text-end">${fatura.toplamTutar.toFixed(2)} ${sembol}</td><td>${islemButonlari}</td></tr>`;
+                  <td class="text-nowrap fw-bold text-primary font-monospace ps-2">#${fNoTemiz}</td>
+                  <td class="text-nowrap text-secondary">${tarihFmt}</td>
+                  <td style="max-width: 185px;"><div class="fw-bold text-dark text-truncate" title="${fatura.cariUnvan}">${fatura.cariUnvan}</div></td>
+                  <td style="min-width: 240px;">${aciklamaT}</td>
+                  <td class="text-end text-nowrap text-secondary">${fmt2(fatura.tutar)} ${sembol}</td>
+                  <td class="text-end text-nowrap text-muted">${fmt2(fatura.kdvTutar)} ${sembol}</td>
+                  <td class="fw-bold text-dark text-end text-nowrap">${fmt2(fatura.toplamTutar)} ${sembol}</td>
+                  <td class="text-end text-nowrap pe-2">${islemButonlari}</td></tr>`;
 
           if(fatura.tur === 'Ihracat' || fatura.tur === 'Satis') iTbody.innerHTML += html; 
           else if(fatura.tur === 'YerelSatis') yTbody.innerHTML += html; 
           else aTbody.innerHTML += html;
       });
-      if(iTbody.innerHTML === '') iTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Kayıtlı hizmet ihracatı faturası yok.</td></tr>';
-      if(yTbody.innerHTML === '') yTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Kayıtlı yerel satış faturası yok.</td></tr>';
-      if(aTbody.innerHTML === '') aTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Kayıtlı alım faturası yok.</td></tr>';
+      if(iTbody.innerHTML === '') iTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Kayıtlı hizmet ihracatı faturası yok.</td></tr>';
+      if(yTbody.innerHTML === '') yTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Kayıtlı yerel satış faturası yok.</td></tr>';
+      if(aTbody.innerHTML === '') aTbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Kayıtlı alım faturası yok.</td></tr>';
 
       if (pTbody) {
           pTbody.innerHTML = "";
           proformaListesi.forEach(p => {
               let sembol = p.paraBirimi === 'USD' ? '$' : '€';
-              let islemButonlari = `<button class="btn btn-sm btn-outline-info py-0 me-1" title="Yazdır" onclick="proformaYazdir('${p.id}')"><i class="fas fa-print"></i></button><button class="btn btn-sm btn-outline-primary py-0 me-1" title="Düzenle" onclick="proformaAc('${p.id}')"><i class="fas fa-edit"></i></button><button class="btn btn-sm btn-outline-danger py-0" title="Sil" onclick="proformaSil('${p.id}')"><i class="fas fa-trash"></i></button>`;
+              let tarihFmt = p.tarih ? p.tarih.split('-').reverse().join('.') : '-';
+              let islemButonlari = `
+                  <button class="btn btn-sm btn-light border py-0.5 px-2 me-1 text-info" title="Yazdır" onclick="proformaYazdir('${p.id}')"><i class="fas fa-print"></i></button>
+                  <button class="btn btn-sm btn-light border py-0.5 px-2 me-1 text-primary" title="Düzenle" onclick="proformaAc('${p.id}')"><i class="fas fa-pen"></i></button>
+                  <button class="btn btn-sm btn-light border py-0.5 px-2 text-danger" title="Sil" onclick="proformaSil('${p.id}')"><i class="fas fa-trash"></i></button>`;
               
-              let html = `<tr><td>${p.tarih}</td><td><span class="text-truncate d-inline-block" style="max-width: 150px;">${p.cariUnvan}</span></td>
-                      <td><span class="small text-muted">${p.aciklama}</span> <span class="badge bg-light text-dark border ms-1" style="font-size:10px;">${p.dil || 'ENG'}</span></td>
-                      <td class="fw-bold text-dark text-end">${p.tutar.toFixed(2)} ${sembol}</td><td>${islemButonlari}</td></tr>`;
+              let html = `<tr>
+                      <td class="text-nowrap ps-2">${tarihFmt}</td>
+                      <td style="max-width: 200px;"><div class="fw-bold text-dark text-truncate" title="${p.cariUnvan}">${p.cariUnvan}</div></td>
+                      <td><span class="small text-secondary">${p.aciklama}</span> <span class="badge bg-light text-dark border ms-1" style="font-size:10px;">${p.dil || 'ENG'}</span></td>
+                      <td class="fw-bold text-dark text-end text-nowrap">${fmt2(p.tutar)} ${sembol}</td>
+                      <td class="text-end text-nowrap pe-2">${islemButonlari}</td></tr>`;
               pTbody.innerHTML += html;
           });
-          if(pTbody.innerHTML === '') pTbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Kayıtlı proforma bulunmuyor.</td></tr>';
+          if(pTbody.innerHTML === '') pTbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Kayıtlı proforma bulunmuyor.</td></tr>';
       }
   };
 
@@ -5582,8 +5636,19 @@ ${y.metin}
       document.getElementById('ai_sohbet_alani').classList.remove('d-none');
   };
 
-  window.hizliSoruSor = function(hazirSoru) {
-      document.getElementById('ai_soru').value = hazirSoru;
+  window.uzmanSoruBankasi = {
+      1: "Karadağ Yabancılar Kanunu (Zakon o strancima) kapsamında yabancı şirket sahiplerinin oturum ve çalışma izni (Boravak) uzatabilmesi için gündeme gelen yıllık 5.000 € asgari vergi/prim ödeme şartı nedir? Şu anki yasalaşma ve yürürlük durumu, iş dünyası (UPCG/PKCG) ve muhasebecilerin itirazları, erteleme/muafiyet durumu ve tek ortaklı şirketimize etkisi nedir?",
+      2: "Karadağ 2027 yılı asgari ücret artış beklentileri, Evropa Sad programının geleceği, icra direktörleri için aylık Doprinosi (IOPPD / PIO) yükünde beklenen olası değişiklikler ve bütçe/enflasyon tartışmaları nelerdir?",
+      3: "Karadağ tek ortaklı D.O.O. şirketinde yabancı ortağın şirkete likidite borcu vermesi (Ugovor o beskamatnoj pozajmici osnivača) ve geri çekmesi, kâr payı (Dividenda) dağıtımı ve şirketten para çekme yasakları konusunda banka ve Poreska Uprava denetim kurallarını detaylı açıkla.",
+      4: "Karadağ merkezli D.O.O. şirketimizin yurt dışına kestiği lojistik aracılık ve danışmanlık hizmet ihracatı faturalarında %0 PDV (Član 42 Zakona o PDV-u) istisnası, yıllık 30.000 € yerel PDV kaydı sınırı ve banka Loro Doznaka denetimlerinde dikkat edilmesi gereken kanıtlayıcı belgeler nelerdir?",
+      5: "Karadağ vatandaşı veya yabancı personel çalıştırmayan, yalnızca tek yabancı ortak/icra direktörü bulunan D.O.O. şirketleri için MUP oturum uzatma, iş müfettişliği (Inspekcija rada - çalışma saati, iş güvenliği / Zaštita na radu) zorunlulukları nelerdir?"
+  };
+
+  window.hizliSoruSor = function(konuKoduVeyaMetin) {
+      const soruInput = document.getElementById('ai_soru');
+      if (!soruInput) return;
+      const secilenSoru = window.uzmanSoruBankasi[konuKoduVeyaMetin] || konuKoduVeyaMetin;
+      soruInput.value = secilenSoru;
       window.geminiSoruSor(false);
   };
 
@@ -5657,10 +5722,16 @@ CEVAP FORMATIN (Her cevabını şu kurumsal disiplinle yapılandır):
 
 Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler ve keskin analizler sun.`;
 
+      const ekran = document.getElementById('ai_cevap_ekrani');
+      if (ekran) {
+          ekran.innerHTML += `<div id="ai_bekleme_balonu" class="mb-3 text-start"><div class="bg-white text-secondary p-3 rounded-3 d-inline-block border shadow-sm"><i class="fas fa-circle-notch fa-spin text-warning me-2"></i><strong>Karadağ mevzuatı, meclis gündemi ve resmi kaynaklar taranıyor...</strong> <small class="text-muted">(10-15 sn sürebilir)</small></div></div>`;
+          ekran.scrollTop = ekran.scrollHeight;
+      }
+
       try {
+          const birlesikIstek = `${systemPrompt}\n\nANALİZ EDİLECEK YÖNETİCİ SORUSU:\n${soru}`;
           let payload = {
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: "user", parts: [{ text: soru }] }],
+              contents: [{ parts: [{ text: birlesikIstek }] }],
               tools: [{ google_search: {} }]
           };
 
@@ -5670,31 +5741,36 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
           });
           let data = await response.json();
 
-          // Eğer kullanıcının API katmanı google_search aracını desteklemezse otomatik olarak standart modda tekrar dene
-          if (data.error) {
-              delete payload.tools;
+          // API anahtarı google_search aracını desteklemiyorsa anında standart modda yanıt al
+          if (data.error || !data.candidates || !data.candidates[0]?.content?.parts) {
               response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
                   method: "POST", headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(payload)
+                  body: JSON.stringify({ contents: [{ parts: [{ text: birlesikIstek }] }] })
               });
               data = await response.json();
               if (data.error) throw new Error(data.error.message);
           }
 
           let parts = data.candidates?.[0]?.content?.parts || [];
-          let cevapMetni = parts.map(p => p.text || '').join('\n');
+          let cevapMetni = parts.map(p => p.text || '').join('\n').trim();
+          if (!cevapMetni) throw new Error("Model boş yanıt döndürdü, lütfen tekrar deneyin.");
+
           cevapMetni = cevapMetni
-              .replace(/### (.*?)\n/g, '<h6 class="fw-bold text-dark mt-3 mb-1">$1</h6>')
-              .replace(/## (.*?)\n/g, '<h6 class="fw-bold text-primary mt-3 mb-1">$1</h6>')
+              .replace(/#### (.*?)(?:\n|$)/g, '<h6 class="fw-bold text-dark mt-2 mb-1">$1</h6>')
+              .replace(/### (.*?)(?:\n|$)/g, '<h6 class="fw-bold text-dark mt-3 mb-1">$1</h6>')
+              .replace(/## (.*?)(?:\n|$)/g, '<h6 class="fw-bold text-primary mt-3 mb-1">$1</h6>')
               .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
               .replace(/\n/g, '<br>');
 
           await addDoc(collection(db, "aiGecmis"), {
-              soru: otomatikMi ? "Canlı Mevzuat & Parlamento Taraması (2026/2027 Karadağ Gündemi)" : soru,
+              soru: otomatikMi ? "Canlı Mevzuat & Parlamento Taraması (Karadağ Gündemi)" : soru,
               cevap: cevapMetni,
               tarih: serverTimestamp()
           });
-      } catch(error) { alert("AI Hatası: " + error.message); } 
+      } catch(error) {
+          document.getElementById('ai_bekleme_balonu')?.remove();
+          alert("AI Danışman Hatası: " + error.message);
+      }
       finally { btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Analiz Et'; btn.disabled = false; }
   };
 
@@ -7436,16 +7512,16 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
 
                 <div class="tab-content bg-white p-3 rounded shadow-sm border-top-0">
                     <div class="tab-pane fade show active" id="satis">
-                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama</th><th>Matrah</th><th>KDV</th><th class="text-end">Toplam</th><th>İşlemler</th></tr></thead><tbody id="ihracatTabloGövdesi"></tbody></table></div>
+                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama</th><th class="text-end">Matrah</th><th class="text-end">KDV</th><th class="text-end">Toplam</th><th class="text-end pe-2">İşlemler</th></tr></thead><tbody id="ihracatTabloGövdesi"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="yerelsatis">
-                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama</th><th>Matrah</th><th>KDV</th><th class="text-end">Toplam</th><th>İşlemler</th></tr></thead><tbody id="yerelSatisTabloGövdesi"></tbody></table></div>
+                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama</th><th class="text-end">Matrah</th><th class="text-end">KDV</th><th class="text-end">Toplam</th><th class="text-end pe-2">İşlemler</th></tr></thead><tbody id="yerelSatisTabloGövdesi"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="alim">
-                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Tedarikçi Ünvanı</th><th>Açıklama</th><th>Matrah</th><th>KDV</th><th class="text-end">Toplam</th><th>İşlemler</th></tr></thead><tbody id="alimTabloGövdesi"></tbody></table></div>
+                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Tedarikçi Ünvanı</th><th>Açıklama</th><th class="text-end">Matrah</th><th class="text-end">KDV</th><th class="text-end">Toplam</th><th class="text-end pe-2">İşlemler</th></tr></thead><tbody id="alimTabloGövdesi"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="proformalar">
-                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama / Dil</th><th class="text-end">Tutar</th><th>İşlemler</th></tr></thead><tbody id="proformaTabloGövdesi"></tbody></table></div>
+                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small<th class="text-end">Tutar</th><th class="text-end pe-2">İşlemler</th>"><tr><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama / Dil</th></tr></thead><tbody id="proformaTabloGövdesi"></tbody></table></div>
                     </div>
                 </div>
 
@@ -8968,19 +9044,19 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
                                 
                                 <h6 class="fw-bold text-uppercase text-muted mb-2" style="font-size: 0.68rem; letter-spacing:0.5px;">Derinlemesine Uzman Analizi Başlat</h6>
                                 <div class="d-grid gap-2">
-                                    <button class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="hizliSoruSor('Karadağ Yabancılar Kanunu (Zakon o strancima) kapsamında yabancı şirket sahiplerinin oturum ve çalışma izni (Boravak) uzatabilmesi için gündeme gelen yıllık 5.000 € asgari vergi/prim ödeme şartı nedir? Şu anki yasalaşma durumu, iş dünyası ve muhasebecilerin itirazları, erteleme/muafiyet durumu ve tek ortaklı şirketimize etkisi nedir?')">
+                                    <button type="button" class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="window.hizliSoruSor(1)">
                                         <i class="fas fa-exclamation-triangle text-danger me-1.5"></i>Yıllık 5.000 € Asgari Vergi Şartı & İtirazlar
                                     </button>
-                                    <button class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="hizliSoruSor('Karadağ 2027 yılı asgari ücret artış beklentileri, Evropa Sad programının geleceği, icra direktörleri için aylık Doprinosi (IOPPD / PIO) yükünde beklenen olası değişiklikler ve bütçe/enflasyon tartışmaları nelerdir?')">
+                                    <button type="button" class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="window.hizliSoruSor(2)">
                                         <i class="fas fa-chart-line text-primary me-1.5"></i>2027 Asgari Ücret & Doprinosi Beklentileri
                                     </button>
-                                    <button class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="hizliSoruSor('Karadağ tek ortaklı D.O.O. şirketinde yabancı ortağın şirkete likidite borcu vermesi (Ugovor o pozajmici osnivača) ve geri çekmesi, kâr payı (Dividenda) dağıtımı ve şirketten para çekme yasakları konusunda banka ve Poreska Uprava denetim kurallarını detaylı açıkla.')">
+                                    <button type="button" class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="window.hizliSoruSor(3)">
                                         <i class="fas fa-file-signature text-success me-1.5"></i>Ortak Borç Kontratı (Pozajmica) & Para Çekme
                                     </button>
-                                    <button class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="hizliSoruSor('Karadağ merkezli D.O.O. şirketimizin yurt dışına kestiği lojistik aracılık ve danışmanlık hizmet ihracatı faturalarında %0 PDV (Član 42 Zakona o PDV-u) istisnası, yıllık 30.000 € yerel PDV kaydı sınırı ve banka Loro Doznaka denetimlerinde dikkat edilmesi gereken kanıtlayıcı belgeler nelerdir?')">
+                                    <button type="button" class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="window.hizliSoruSor(4)">
                                         <i class="fas fa-ship text-info me-1.5"></i>Hizmet İhracatı (%0 PDV) & 30.000 € Sınırı
                                     </button>
-                                    <button class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="hizliSoruSor('Karadağ vatandaşı veya yabancı personel çalıştırmayan, yalnızca tek yabancı ortak/icra direktörü bulunan D.O.O. şirketleri için MUP oturum uzatma, iş müfettişliği (Inspekcija rada - çalışma saati, iş güvenliği / Zaštita na radu) zorunlulukları nelerdir?')">
+                                    <button type="button" class="btn btn-light border btn-sm text-start py-2 px-2.5 fw-semibold text-dark" onclick="window.hizliSoruSor(5)">
                                         <i class="fas fa-user-shield text-warning me-1.5"></i>Personelsiz Tek Ortaklı Şirket Denetim Kuralları
                                     </button>
                                 </div>
