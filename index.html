@@ -319,6 +319,12 @@
         #dash_usd_kur::-webkit-outer-spin-button,
         #dash_usd_kur::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
         #dash_usd_kur { -moz-appearance: textfield; appearance: textfield; }
+
+        /* Operasyon Vade Uyarı Bayrağı & Satır Vurgusu */
+        @keyframes vadePulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.72; transform: scale(1.06); } }
+        .vade-flag-overdue { background-color: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 5px; display: inline-flex; align-items: center; gap: 3px; animation: vadePulse 2.2s infinite ease-in-out; }
+        .vade-flag-soon { background-color: #fffbeb; color: #d97706; border: 1px solid #fcd34d; font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 5px; display: inline-flex; align-items: center; gap: 3px; }
+        tr.op-row-overdue td:first-child { border-left: 3px solid #dc2626 !important; }
     </style>
     <!-- Grafik Kütüphanesi -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -6117,6 +6123,19 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
                   if(op.paraBirimi === 'USD') riskUSD += komisyonDoviz;
                   else riskEUR += komisyonDoviz;
                   
+                  // VADE HESAPLAMA MOTORU (Özel Vade Tarihi Varsa Onu, Yoksa Fatura Tarihinden +30 Gün Baz Alır)
+                  let bugunSifir = new Date(); bugunSifir.setHours(0,0,0,0);
+                  let vadeGunSiniri = parseInt(sistemAyarlari.operasyonVadeGun) || 30;
+                  let hedefVadeTarihi = null;
+                  if (op.odemeTarih && op.odemeTarih.trim() !== '') {
+                      hedefVadeTarihi = new Date(op.odemeTarih + 'T00:00:00');
+                  } else if (opTarih !== '-') {
+                      hedefVadeTarihi = new Date(opTarih + 'T00:00:00');
+                      hedefVadeTarihi.setDate(hedefVadeTarihi.getDate() + vadeGunSiniri);
+                  }
+                  let kalanVadeGun = hedefVadeTarihi ? Math.round((hedefVadeTarihi - bugunSifir) / (1000 * 60 * 60 * 24)) : null;
+                  let vadeTarihStr = hedefVadeTarihi ? hedefVadeTarihi.toLocaleDateString('tr-TR') : '';
+
                   bekleyenTahsilatListesi.push({
                       id: op.id,
                       faturaNo: faturaNoTemiz,
@@ -6125,7 +6144,9 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
                       musteri: musteri,
                       tutar: komisyonDoviz, 
                       birim: sembol,
-                      eurTutar: komisyonEUR
+                      eurTutar: komisyonEUR,
+                      kalanVadeGun: kalanVadeGun,
+                      vadeTarihStr: vadeTarihStr
                   });
                   
                   if(!firmaBorcStats[nakliyeci]) firmaBorcStats[nakliyeci] = { isim: nakliyeci, dosyaSayisi: 0, eurTutar: 0, usdTutar: 0, eurSaf: 0 };
@@ -6137,6 +6158,34 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
           } else {
               kapananSayac++;
               tahsilEdilenGenelEUR += komisyonEUR;
+          }
+
+          // AKTİF LİSTE İÇİN VADE BAYRAĞI ÜRETİMİ
+          let vadeBayrakHtml = '';
+          let satirVadeSinifi = '';
+          if (!op.tahsilEdildi) {
+              let bugunSifir = new Date(); bugunSifir.setHours(0,0,0,0);
+              let vadeGunSiniri = parseInt(sistemAyarlari.operasyonVadeGun) || 30;
+              let vTarih = null;
+              if (op.odemeTarih && op.odemeTarih.trim() !== '') {
+                  vTarih = new Date(op.odemeTarih + 'T00:00:00');
+              } else if (faturaNoTemiz && opTarih !== '-') {
+                  vTarih = new Date(opTarih + 'T00:00:00');
+                  vTarih.setDate(vTarih.getDate() + vadeGunSiniri);
+              }
+              if (vTarih && !isNaN(vTarih.getTime())) {
+                  let kalan = Math.round((vTarih - bugunSifir) / (1000 * 60 * 60 * 24));
+                  let vStr = vTarih.toLocaleDateString('tr-TR');
+                  if (kalan < 0) {
+                      satirVadeSinifi = 'op-row-overdue';
+                      vadeBayrakHtml = `<span class="vade-flag-overdue ms-1.5" title="Ödeme Vadesi Geçti! (Vade: ${vStr} • ${Math.abs(kalan)} gün gecikti)"><i class="fas fa-flag"></i> +${Math.abs(kalan)}g</span>`;
+                  } else if (kalan === 0) {
+                      satirVadeSinifi = 'op-row-overdue';
+                      vadeBayrakHtml = `<span class="vade-flag-overdue ms-1.5" title="Ödeme Vadesi Bugün! (${vStr})"><i class="fas fa-flag"></i> Bugün</span>`;
+                  } else if (kalan <= 5) {
+                      vadeBayrakHtml = `<span class="vade-flag-soon ms-1.5" title="Ödeme Vadesi Yaklaşıyor (Vade: ${vStr} • ${kalan} gün kaldı)"><i class="fas fa-flag"></i> ${kalan}g</span>`;
+                  }
+              }
           }
 
           let fBul = faturaNoTemiz ? (faturaListesi.find(f => (f.faturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz && (!opYil || !f.tarih || f.tarih.startsWith(opYil))) || faturaListesi.find(f => (f.faturaNo || '').replace(/^#+/, '').trim() === faturaNoTemiz)) : null;
@@ -6161,9 +6210,9 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
               : '';
 
           let tr = `
-              <tr>
+              <tr class="${satirVadeSinifi}">
                   ${aktifChkHtml}
-                  <td class="text-nowrap fw-medium">${opTarih !== '-' ? opTarih.split('-').reverse().join('.') : '-'}</td>
+                  <td class="text-nowrap fw-medium">${opTarih !== '-' ? opTarih.split('-').reverse().join('.') : '-'}${vadeBayrakHtml}</td>
                   <td class="text-nowrap">${faturaLinkHtml}${birlesikRozet}</td>
                   <td>${modBadgeHtml}</td>
                   <td><span class="font-monospace text-secondary" style="font-size:0.72rem;">${tasimaOzet}</span></td>
@@ -6257,11 +6306,17 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
 
       // 2. Tablo: Faturası Kesilmiş Tahsilat Bekleyenler
       let bekleyenHtml = '';
-      bekleyenTahsilatListesi.sort((a,b) => b.eurTutar - a.eurTutar).forEach(b => {
+      bekleyenTahsilatListesi.sort((a,b) => (a.kalanVadeGun ?? 999) - (b.kalanVadeGun ?? 999)).forEach(b => {
           let eurEk = b.birim === '$' ? `<div class="text-primary fw-semibold" style="font-size:10.5px;">≈ ${fmt2(b.eurTutar)} €</div>` : '';
+          let miniBayrak = '';
+          if (b.kalanVadeGun !== null) {
+              if (b.kalanVadeGun < 0) miniBayrak = `<span class="vade-flag-overdue ms-1" title="Vade: ${b.vadeTarihStr} (${Math.abs(b.kalanVadeGun)} gün gecikti)"><i class="fas fa-flag"></i> +${Math.abs(b.kalanVadeGun)}g</span>`;
+              else if (b.kalanVadeGun === 0) miniBayrak = `<span class="vade-flag-overdue ms-1" title="Vade Bugün (${b.vadeTarihStr})"><i class="fas fa-flag"></i> Bugün</span>`;
+              else if (b.kalanVadeGun <= 5) miniBayrak = `<span class="vade-flag-soon ms-1" title="Vade: ${b.vadeTarihStr} (${b.kalanVadeGun} gün kaldı)"><i class="fas fa-flag"></i> ${b.kalanVadeGun}g</span>`;
+          }
           bekleyenHtml += `
-          <tr>
-              <td class="ps-3"><span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold px-2 py-1">#${b.faturaNo}</span></td>
+          <tr class="${b.kalanVadeGun !== null && b.kalanVadeGun <= 0 ? 'op-row-overdue' : ''}">
+              <td class="ps-3 text-nowrap"><span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold px-2 py-1">#${b.faturaNo}</span>${miniBayrak}</td>
               <td><span class="badge bg-light text-dark border fw-semibold">${b.nakliyeci}</span></td>
               <td>
                   <div class="d-flex align-items-center gap-2">
@@ -8955,7 +9010,7 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
                                     
                                     <div class="row mb-3 align-items-end">
                                         <div class="col-md-4">
-                                            <label class="form-label small text-muted fw-bold">Tahsilat Tarihi</label>
+                                            <label class="form-label small text-muted fw-bold">Vade / Tahsilat Tarihi <small class="fw-normal">(Boşsa +30g)</small></label>
                                             <input type="date" class="form-control" id="op_odemeTarih">
                                         </div>
                                         <div class="col-md-4">
