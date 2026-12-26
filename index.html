@@ -504,6 +504,7 @@
               islemListesi = [];
               snapshot.forEach((doc) => { islemListesi.push({ id: doc.id, ...doc.data() }); });
               islemListesi.sort((a,b) => (b.tarih?.seconds || 0) - (a.tarih?.seconds || 0));
+              if (typeof window.dashboardCiz === 'function') { window.dashboardCiz(); }
           });
 
           // VERGİLERİ DİNLE
@@ -1875,6 +1876,26 @@ ${y.metin}
                 aylikVeri[ayIndex].gider += tutarEur;
                 let kat = f.kategori || 'Genel Gider';
                 giderDagilimi[kat] = (giderDagilimi[kat] || 0) + tutarEur;
+            }
+        }
+    });
+
+    // Bankadan doğrudan girilen Banka Masrafı, Komisyon & Faizleri P&L tablosuna otomatik dahil et
+    islemListesi.forEach(isl => {
+        if (!isl.tarih || !isl.tarih.seconds) return;
+        if (isl.islemKategorisi !== 'BankaMasrafi' && isl.cariId !== 'BANKA_MASRAFI' && isl.islemKategorisi !== 'BankaGeliri' && isl.cariId !== 'BANKA_GELIRI') return;
+        let dStr = new Date(isl.tarih.seconds * 1000).toISOString().split('T')[0];
+        let [y, m] = dStr.split('-');
+        if (y === seciliYil) {
+            let ayIdx = parseInt(m) - 1;
+            let bnk = bankaListesi.find(b => b.id === isl.bankaId);
+            let tutarEur = (bnk && bnk.paraBirimi === 'USD') ? ((isl.tutar || 0) * usdKur) : (isl.tutar || 0);
+            if (isl.islemKategorisi === 'BankaMasrafi' || isl.cariId === 'BANKA_MASRAFI') {
+                aylikVeri[ayIdx].gider += tutarEur;
+                giderDagilimi['Banka / Finansman'] = (giderDagilimi['Banka / Finansman'] || 0) + tutarEur;
+            } else {
+                aylikVeri[ayIdx].gelir += tutarEur;
+                gelirDagilimi['Faiz / Banka Geliri'] = (gelirDagilimi['Faiz / Banka Geliri'] || 0) + tutarEur;
             }
         }
     });
@@ -4054,44 +4075,48 @@ ${y.metin}
       if (!bTbody || !kTbody) return; 
       bTbody.innerHTML = ""; kTbody.innerHTML = ""; 
       
-      bankaListesi.forEach((banka, index) => {
+      bankaListesi.forEach((banka) => {
           let bakiye = banka.bakiye || 0;
           let isKasa = banka.tur === 'Kasa';
           let isDebit = banka.tur === 'Debit Kart';
+          let sembol = banka.paraBirimi === 'USD' ? '$' : '€';
           
           let hesapNoGosterimi = '-';
           if (!isKasa) {
               let nolar = [];
               if (banka.iban) nolar.push(`<span class="text-muted small">IBAN:</span> <strong class="font-monospace text-dark">${banka.iban}</strong>`);
               if (banka.swift) nolar.push(`<span class="text-muted small">SWIFT:</span> <strong class="font-monospace text-dark">${banka.swift}</strong>`);
-              if (banka.yerelHesap) nolar.push(`<span class="text-muted small">Yerel:</span> ${banka.yerelHesap}`);
+              if (banka.yerelHesap) nolar.push(`<span class="text-muted small">Žiro račun:</span> <strong class="font-monospace text-secondary">${banka.yerelHesap}</strong>`);
               hesapNoGosterimi = nolar.length > 0 ? nolar.join('<br>') : '-';
           }
           
-          let leftBorderColor = isKasa ? '#f39c12' : (isDebit ? '#3498db' : '#2c3e50');
-          let iconColor = isKasa ? '#f39c12' : (isDebit ? '#3498db' : '#2c3e50');
-          let iconClass = isKasa ? 'fa-box' : (isDebit ? 'fa-credit-card' : 'fa-university');
+          let leftBorderColor = isKasa ? '#f59e0b' : (isDebit ? '#0284c7' : '#0f172a');
+          let iconBg = isKasa ? '#fffbeb' : (isDebit ? '#f0f9ff' : '#f1f5f9');
+          let iconColor = isKasa ? '#d97706' : (isDebit ? '#0284c7' : '#0f172a');
+          let iconClass = isKasa ? 'fa-vault' : (isDebit ? 'fa-credit-card' : 'fa-building-columns');
 
           let html = `
-              <tr class="cursor-pointer bg-white shadow-sm rounded mb-2" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'I') bankaEkstreAc('${banka.id}')">
+              <tr class="cursor-pointer bg-white" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'I') bankaEkstreAc('${banka.id}')">
                   <td class="ps-3 py-3" style="border-left: 4px solid ${leftBorderColor};">
-                      <div class="d-flex align-items-center">
-                          <div class="me-3 fs-3" style="color: ${iconColor};"><i class="fas ${iconClass}"></i></div>
+                      <div class="d-flex align-items-center gap-2.5">
+                          <div class="exec-icon-badge" style="background:${iconBg}; color:${iconColor};"><i class="fas ${iconClass}"></i></div>
                           <div>
-                              <span class="fw-bold" style="color: #2c3e50;">${banka.hesapAdi}</span><br>
-                              <small class="text-muted">${banka.bankaAdi || (isKasa ? 'Nakit Kasa' : '')}</small>
+                              <span class="fw-bold text-dark" style="font-size:0.86rem;">${banka.hesapAdi}</span><br>
+                              <small class="text-muted">${banka.bankaAdi || (isKasa ? 'Şirket Nakit Kasası' : '')}</small>
                               ${banka.korBanka ? `<br><small class="text-secondary" style="font-size:10px;"><i class="fas fa-link me-1"></i>Correspondent: ${banka.korBanka}</small>` : ''}
                           </div>
                       </div>
                   </td>
                   <td class="py-3" style="font-size:11px;">${hesapNoGosterimi}</td>
-                  <td class="py-3"><span class="badge rounded-pill px-3 py-2" style="background-color: ${iconColor};">${banka.paraBirimi}</span></td>
-                  <td class="fw-bold fs-5 py-3" style="color: ${iconColor};">${bakiye.toFixed(2)} ${banka.paraBirimi === 'USD' ? '$' : '€'}</td>
-                  <td class="py-3">
-                      <button class="btn btn-sm text-white py-0 me-1" style="background-color: #2ecc71;" onclick="islemModalAc('Tahsilat', '${banka.id}')"><i class="fas fa-arrow-down"></i> Tahsilat</button>
-                      <button class="btn btn-sm text-white py-0 me-2" style="background-color: #e74c3c;" onclick="islemModalAc('Odeme', '${banka.id}')"><i class="fas fa-arrow-up"></i> Ödeme</button>
-                      <button class="btn btn-sm btn-outline-secondary py-0 me-1" onclick="bankaDuzenleAc('${banka.id}')"><i class="fas fa-edit"></i></button>
-                      <button class="btn btn-sm btn-outline-danger py-0" onclick="bankaSil('${banka.id}')"><i class="fas fa-trash"></i></button>
+                  <td class="py-3"><span class="badge rounded-pill px-2.5 py-1.5" style="background-color: ${leftBorderColor};">${banka.paraBirimi}</span></td>
+                  <td class="fw-bold fs-6 py-3 text-nowrap" style="color: ${bakiye < 0 ? '#dc2626' : '#0f172a'};">${bakiye.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} ${sembol}</td>
+                  <td class="py-3 text-end pe-3 text-nowrap">
+                      <button class="btn btn-sm text-white py-1 px-2 me-1 shadow-sm" style="background-color: #059669;" onclick="islemModalAc('Tahsilat', '${banka.id}')" title="Para Girişi (Tahsilat / Faiz Geliri)"><i class="fas fa-arrow-down me-1"></i>Giriş</button>
+                      <button class="btn btn-sm text-white py-1 px-2 me-1 shadow-sm" style="background-color: #dc2626;" onclick="islemModalAc('Odeme', '${banka.id}')" title="Para Çıkışı (Cari / Maaş / Vergi / SGK)"><i class="fas fa-arrow-up me-1"></i>Çıkış</button>
+                      <button class="btn btn-sm btn-outline-primary py-1 px-2 me-1" onclick="islemModalAc('Virman', '${banka.id}')" title="Hesaplar Arası Virman / Kasaya Nakit Çekme-Yatırma"><i class="fas fa-right-left me-1"></i>Virman</button>
+                      ${!isKasa ? `<button class="btn btn-sm btn-outline-dark py-1 px-2 me-2" onclick="islemModalAc('Masraf', '${banka.id}')" title="Banka Komisyonu, SWIFT, Hesap Bakım veya Faiz Gideri"><i class="fas fa-percent me-1"></i>Masraf</button>` : ''}
+                      <button class="btn btn-sm btn-light border py-1 px-2 me-1 text-secondary" onclick="bankaDuzenleAc('${banka.id}')" title="Hesabı Düzenle"><i class="fas fa-pen"></i></button>
+                      <button class="btn btn-sm btn-light border py-1 px-2 text-danger" onclick="bankaSil('${banka.id}')" title="Hesabı Sil"><i class="fas fa-trash"></i></button>
                   </td>
               </tr>
           `;
@@ -4101,23 +4126,43 @@ ${y.metin}
       if(bTbody.innerHTML === '') bTbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Banka veya Debit Kart hesabı eklenmemiş.</td></tr>';
       if(kTbody.innerHTML === '') kTbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Kasa hesabı eklenmemiş.</td></tr>';
   }; 
-  
 
-window.bankaEkstreAc = async function(bankaId, reRender = false) {
+  window.bankaIslemMuhatapAdiniBul = function(h) {
+      if (h.islemKategorisi === 'Virman' || h.cariId === 'VIRMAN') {
+          let karsiBanka = bankaListesi.find(b => b.id === h.karsiBankaId);
+          let karsiAd = h.karsiBankaAdi || (karsiBanka ? karsiBanka.hesapAdi : 'Diğer Hesap');
+          return `<span class="text-primary fw-semibold"><i class="fas fa-right-left me-1"></i>Virman: ${karsiAd}</span>`;
+      }
+      if (h.islemKategorisi === 'BankaMasrafi' || h.cariId === 'BANKA_MASRAFI') {
+          return `<span class="text-dark fw-semibold"><i class="fas fa-percent text-danger me-1"></i>${h.masrafTuru || 'Banka Komisyon & Masrafı'}</span>`;
+      }
+      if (h.islemKategorisi === 'BankaGeliri' || h.cariId === 'BANKA_GELIRI') {
+          return `<span class="text-success fw-semibold"><i class="fas fa-coins me-1"></i>Faiz / Banka Geliri</span>`;
+      }
+      if (h.islemKategorisi === 'VergiSGK' || h.cariId === 'VERGI_DAIRESI') {
+          return `<span class="text-danger fw-semibold"><i class="fas fa-landmark me-1"></i>Poreska Uprava (Vergi / IOPPD)</span>`;
+      }
+      if (h.islemKategorisi === 'MaasOdeme') {
+          let pAdi = cariListesi.find(c => c.id === h.cariId)?.unvan || h.personelAdi || 'Personel';
+          return `<span class="text-info text-dark fw-semibold"><i class="fas fa-id-badge text-primary me-1"></i>Maaş: ${pAdi}</span>`;
+      }
+      return cariListesi.find(c => c.id === h.cariId)?.unvan || 'Diğer / Genel İşlem';
+  };
+
+  window.bankaEkstreAc = async function(bankaId, reRender = false) {
       const banka = bankaListesi.find(b => b.id === bankaId);
+      if (!banka) return;
       let birim = banka.paraBirimi === 'USD' ? '$' : '€';
       
       let basTarih = reRender && document.getElementById('ex_banka_bas') ? document.getElementById('ex_banka_bas').value : '';
       let bitTarih = reRender && document.getElementById('ex_banka_bit') ? document.getElementById('ex_banka_bit').value : '';
 
-      // İşlemleri alıp tarihe göre (eskiden yeniye) sıralıyoruz ki yürüyen bakiye doğru hesaplansın
       let tamHareketler = islemListesi.filter(i => i.bankaId === bankaId).map(i => {
           let dStr = i.tarih ? new Date(i.tarih.seconds * 1000).toISOString().split('T')[0] : '';
           return { ...i, tarihStr: dStr, hamTarih: new Date(dStr).getTime() };
       });
       tamHareketler.sort((a,b) => a.hamTarih - b.hamTarih); 
       
-      // --- OTOMATİK BANKA BAKİYESİ HESAPLAMA VE DÜZELTME ---
       if(!reRender) {
           let hesaplananBankaBakiye = 0;
           tamHareketler.forEach(h => { hesaplananBankaBakiye += (h.tur === 'Tahsilat' ? h.tutar : -h.tutar); });
@@ -4129,34 +4174,36 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
               banka.bakiye = hesaplananBankaBakiye;
           }
       }
-      // -----------------------------------------------------
 
-      let html = `<div id="yazdirilacak-alan" class="p-4 bg-white shadow-sm rounded border border-light">
+      let html = `<div id="yazdirilacak-alan" class="p-4 bg-white shadow-sm rounded-3 border">
           <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-3">
               <div class="d-flex align-items-center">
                   <img src="Euro Veritas Consulting.jpg" style="height: 60px; margin-right: 20px;" class="d-none d-print-block">
                   <div>
                       <h4 class="mb-0 text-dark fw-bold">${banka.hesapAdi}</h4>
-                      <small class="text-muted">Banka/Kasa Ekstresi</small>
-                      ${banka.tur === 'Banka' ? '<br><small class="text-muted d-block mt-1" style="font-size:11px;"><strong>IBAN:</strong> ' + (banka.iban || '-') + ' | <strong>Yerel Hesap:</strong> ' + (banka.yerelHesap || '-') + '</small>' : ''}
+                      <small class="text-muted">Banka / Kasa Hesap Ekstresi (Izvod sa računa)</small>
+                      ${banka.tur !== 'Kasa' ? '<br><small class="text-muted d-block mt-1" style="font-size:11px;"><strong>IBAN:</strong> ' + (banka.iban || '-') + ' | <strong>Žiro račun:</strong> ' + (banka.yerelHesap || '-') + '</small>' : ''}
                   </div>
               </div>
-              <div class="text-end"><h6 class="mb-0 text-muted small">Güncel Kapanış Bakiyesi</h6><h4 class="${banka.bakiye >= 0 ? 'text-success' : 'text-danger'} fw-bold mb-0">${banka.bakiye.toFixed(2)} ${birim}</h4></div>
+              <div class="text-end"><h6 class="mb-0 text-muted small">Güncel Kapanış Bakiyesi</h6><h4 class="${banka.bakiye >= 0 ? 'text-success' : 'text-danger'} fw-bold mb-0">${banka.bakiye.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} ${birim}</h4></div>
           </div>
           
-          <div class="row mb-3 d-print-none bg-light p-2 rounded mx-0">
-              <div class="col-md-4"><label class="small text-muted">Başlangıç Tarihi</label><input type="date" id="ex_banka_bas" class="form-control form-control-sm" value="${basTarih}"></div>
-              <div class="col-md-4"><label class="small text-muted">Bitiş Tarihi</label><input type="date" id="ex_banka_bit" class="form-control form-control-sm" value="${bitTarih}"></div>
-              <div class="col-md-4 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100" onclick="bankaEkstreAc('${bankaId}', true)"><i class="fas fa-filter"></i> Tarihe Göre Filtrele</button></div>
+          <div class="row mb-3 d-print-none bg-light p-2 rounded mx-0 align-items-end g-2">
+              <div class="col-md-3"><label class="small text-muted">Başlangıç Tarihi</label><input type="date" id="ex_banka_bas" class="form-control form-control-sm" value="${basTarih}"></div>
+              <div class="col-md-3"><label class="small text-muted">Bitiş Tarihi</label><input type="date" id="ex_banka_bit" class="form-control form-control-sm" value="${bitTarih}"></div>
+              <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" onclick="bankaEkstreAc('${bankaId}', true)"><i class="fas fa-filter me-1"></i> Tarihe Göre Filtrele</button></div>
+              <div class="col-md-3"><button class="btn btn-sm btn-outline-dark w-100" onclick="islemModalAc('Odeme', '${bankaId}')"><i class="fas fa-plus me-1"></i> Yeni İşlem Gir</button></div>
           </div>
 
           <div class="table-responsive">
           <table class="table table-sm table-hover align-middle">
-              <thead class="table-light text-muted small border-bottom border-dark border-2"><tr><th>Tarih</th><th>İşlem Yönü</th><th>Cari Unvan (Kime/Kimden)</th><th>Açıklama</th><th class="text-end">Giriş (+)</th><th class="text-end">Çıkış (-)</th><th class="text-end">Bakiye</th><th class="d-print-none text-center">İptal</th></tr></thead>
+              <thead class="table-light text-muted small border-bottom border-dark border-2">
+                  <tr><th>Tarih</th><th>CBCG / Tür</th><th>Muhatap / İşlem Kalemi</th><th>Açıklama</th><th class="text-end">Giriş (+)</th><th class="text-end">Çıkış (-)</th><th class="text-end">Bakiye</th><th class="d-print-none text-center">İptal</th></tr>
+              </thead>
               <tbody>`;
               
       if(tamHareketler.length === 0) { 
-          html += `<tr><td colspan="8" class="text-center text-muted py-3">İşlem bulunamadı.</td></tr>`; 
+          html += `<tr><td colspan="8" class="text-center text-muted py-4">Bu hesaba ait henüz bir hareket bulunmuyor.</td></tr>`; 
       } else {
           let toplamGiris = 0; let toplamCikis = 0; let yuruyenBakiye = 0;
           let filtrelenenKayitSayisi = 0;
@@ -4181,50 +4228,92 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
 
               filtrelenenKayitSayisi++;
               let d = h.tarih ? new Date(h.tarih.seconds * 1000).toLocaleDateString('tr-TR') : '-';
-              let cariAdi = h.cariId === "VERGI_DAIRESI" ? "Vergi / Yasal Kurum" : (cariListesi.find(c => c.id === h.cariId)?.unvan || 'Silinmiş Cari');
+              let muhatapHtml = window.bankaIslemMuhatapAdiniBul(h);
+              let sifraRozet = h.cbcgSifra ? `<span class="badge bg-light text-secondary border font-monospace me-1" style="font-size:10px;">${h.cbcgSifra}</span>` : '';
               let girisStr = '-'; let cikisStr = '-';
               
-              if(h.tur === 'Tahsilat') { girisStr = `${h.tutar.toFixed(2)} ${birim}`; toplamGiris += h.tutar; }
-              else if(h.tur === 'Odeme') { cikisStr = `${h.tutar.toFixed(2)} ${birim}`; toplamCikis += h.tutar; }
+              if(h.tur === 'Tahsilat') { girisStr = `+${h.tutar.toFixed(2)} ${birim}`; toplamGiris += h.tutar; }
+              else if(h.tur === 'Odeme') { cikisStr = `-${h.tutar.toFixed(2)} ${birim}`; toplamCikis += h.tutar; }
               
-              let silButon = `<button class="btn btn-sm btn-outline-danger py-0" onclick="islemSil('${h.id}', '${h.cariId}', '${h.bankaId}', '${h.tur}', ${h.tutar})" title="İşlemi İptal Et"><i class="fas fa-trash"></i></button>`;
+              let silButon = `<button class="btn btn-sm btn-outline-danger py-0 px-1.5" onclick="islemSil('${h.id}')" title="İşlemi İptal Et ve Bakiyeleri Geri Al"><i class="fas fa-trash"></i></button>`;
               
-              html += `<tr><td class="small">${d}</td><td class="small text-muted">${h.tur}</td><td class="small">${cariAdi}</td><td class="small">${h.aciklama}</td><td class="text-end fw-medium text-success">${girisStr}</td><td class="text-end fw-medium text-danger">${cikisStr}</td><td class="text-end fw-bold text-primary">${yuruyenBakiye.toFixed(2)} ${birim}</td><td class="d-print-none text-center">${silButon}</td></tr>`;
+              html += `<tr><td class="small text-nowrap">${d}</td><td class="small text-muted text-nowrap">${sifraRozet}${h.tur === 'Tahsilat' ? 'Giriş' : 'Çıkış'}</td><td class="small">${muhatapHtml}</td><td class="small text-secondary">${h.aciklama || '-'}</td><td class="text-end fw-semibold text-success text-nowrap">${girisStr}</td><td class="text-end fw-semibold text-danger text-nowrap">${cikisStr}</td><td class="text-end fw-bold text-dark text-nowrap">${yuruyenBakiye.toFixed(2)} ${birim}</td><td class="d-print-none text-center">${silButon}</td></tr>`;
           });
 
           if(filtrelenenKayitSayisi === 0) {
               html += `<tr><td colspan="8" class="text-center text-muted py-3">Bu tarih aralığında işlem bulunamadı.</td></tr>`;
           } else {
-              html += `<tr class="table-light border-top border-dark border-2"><td colspan="4" class="text-end fw-bold small text-muted">FİLTRELENEN DÖNEM TOPLAMI:</td><td class="text-end fw-bold text-success">${toplamGiris.toFixed(2)} ${birim}</td><td class="text-end fw-bold text-danger">${toplamCikis.toFixed(2)} ${birim}</td><td colspan="2"></td></tr>`;
+              html += `<tr class="table-light border-top border-dark border-2"><td colspan="4" class="text-end fw-bold small text-muted">DÖNEM TOPLAMI:</td><td class="text-end fw-bold text-success">+${toplamGiris.toFixed(2)} ${birim}</td><td class="text-end fw-bold text-danger">-${toplamCikis.toFixed(2)} ${birim}</td><td colspan="2"></td></tr>`;
           }
       }
 
       html += `</tbody></table></div></div>`;
-      html += `<div class="mt-3"><button class="btn btn-secondary shadow-sm" onclick="window.print()"><i class="fas fa-print"></i> Yazdır</button> <button class="btn btn-outline-danger ms-2" onclick="sayfaYukle('bankalar')">Kapat</button></div>`;
+      html += `<div class="mt-3 d-print-none"><button class="btn btn-secondary shadow-sm" onclick="window.print()"><i class="fas fa-print me-1"></i> Ekstreyi Yazdır / PDF</button> <button class="btn btn-outline-danger ms-2" onclick="sayfaYukle('bankalar')">Geri Dön</button></div>`;
       document.getElementById('main-content').innerHTML = html;
   };
 
   window.bankaSil = async function(id) {
-      if(!confirm("Bu banka hesabını silmek istediğinize emin misiniz?")) return;
+      if(!confirm("Bu banka/kasa hesabını silmek istediğinize emin misiniz?")) return;
       try { await deleteDoc(doc(db, "bankalar", id)); } catch(e) { alert("Hata: " + e.message); }
   };
 
-  window.islemSil = async function(islemId, cariId, bankaId, tur, islemTutari) {
-      if(!confirm("Bu banka hareketini silmek istediğinize emin misiniz? Cari ve Banka bakiyeleri otomatik olarak iade edilecektir.")) return;
+  // Tüm İşlem Türlerini (Cari, Virman, Banka Masrafı, Vergi/SGK, Bordro) Güvenle Geri Alan Akıllı Silme Motoru
+  window.islemSil = async function(islemId, eskiCariId, eskiBankaId, eskiTur, eskiTutar) {
+      const kayit = islemListesi.find(x => x.id === islemId) || {
+          id: islemId, cariId: eskiCariId, bankaId: eskiBankaId, tur: eskiTur, tutar: eskiTutar
+      };
+
+      let onayMesaji = "Bu finansal hareketi silmek istediğinize emin misiniz? İlgili banka ve hesap bakiyeleri otomatik olarak geri alınacaktır.";
+      if (kayit.islemKategorisi === 'Virman' || kayit.virmanEsId) {
+          onayMesaji = "Bu VİRMAN (Hesaplar Arası Transfer) işlemini sildiğinizde hem gönderen hem de alıcı hesabın bakiyesi geri alınacaktır. Onaylıyor musunuz?";
+      }
+      if(!confirm(onayMesaji)) return;
+
       try {
-          let tutar = Math.abs(parseFloat(islemTutari)); 
+          let tutar = Math.abs(parseFloat(kayit.tutar) || 0);
+          const ozelKodlar = ["VERGI_DAIRESI", "BANKA_MASRAFI", "BANKA_GELIRI", "VIRMAN", ""];
+
+          // 1. Ana hareket kaydını sil ve ana banka bakiyesini geri al
           await deleteDoc(doc(db, "hesapHareketleri", islemId));
-
-          const bankaFarki = tur === 'Tahsilat' ? -tutar : tutar;
-          const cariFarki = tur === 'Tahsilat' ? tutar : -tutar;
-
-          await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(cariFarki) });
-          
-          if(bankaId !== "KUR_FARKI") {
-              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(bankaFarki) });
+          if (kayit.bankaId && kayit.bankaId !== "KUR_FARKI" && bankaListesi.some(b => b.id === kayit.bankaId)) {
+              const bankaFarki = kayit.tur === 'Tahsilat' ? -tutar : tutar;
+              await updateDoc(doc(db, "bankalar", kayit.bankaId), { bakiye: increment(bankaFarki) });
           }
 
-          document.getElementById('main-content').innerHTML = '<div class="alert alert-success mt-4">İşlem başarıyla silindi ve bakiyeler güncellendi. Lütfen sol menüden listeye dönün.</div>';
+          // 2. Eğer gerçek bir Cari / Personel kartına bağlıysa cari bakiyeyi geri al
+          if (kayit.cariId && !ozelKodlar.includes(kayit.cariId) && cariListesi.some(c => c.id === kayit.cariId)) {
+              const cariFarki = kayit.tur === 'Tahsilat' ? tutar : -tutar;
+              await updateDoc(doc(db, "cariler", kayit.cariId), { bakiye: increment(cariFarki) });
+          }
+
+          // 3. Eğer VİRMAN ise karşı hesaptaki eş hareketi de sil ve karşı bankanın bakiyesini geri al
+          if (kayit.virmanEsId) {
+              const esKayit = islemListesi.find(x => x.id === kayit.virmanEsId);
+              await deleteDoc(doc(db, "hesapHareketleri", kayit.virmanEsId));
+              const karsiId = esKayit ? esKayit.bankaId : kayit.karsiBankaId;
+              const karsiTutar = esKayit ? Math.abs(parseFloat(esKayit.tutar) || tutar) : (Math.abs(parseFloat(kayit.hedefTutar)) || tutar);
+              const karsiTur = esKayit ? esKayit.tur : (kayit.tur === 'Odeme' ? 'Tahsilat' : 'Odeme');
+              if (karsiId && bankaListesi.some(b => b.id === karsiId)) {
+                  const karsiBankaFarki = karsiTur === 'Tahsilat' ? -karsiTutar : karsiTutar;
+                  await updateDoc(doc(db, "bankalar", karsiId), { bakiye: increment(karsiBankaFarki) });
+              }
+          }
+
+          // 4. Eğer Vergi/SGK kaydına bağlıysa vergiyi tekrar 'Bekliyor' durumuna çevir
+          if (kayit.bagliVergiId && vergiListesi.some(v => v.id === kayit.bagliVergiId)) {
+              await updateDoc(doc(db, "vergiler", kayit.bagliVergiId), { durum: 'Bekliyor', odenenBankaId: '' });
+          }
+
+          // 5. Eğer Maaş Bordrosuna bağlıysa bordroyu tekrar 'Bekliyor' durumuna çevir
+          if (kayit.bagliBordroId && bordroListesi.some(b => b.id === kayit.bagliBordroId)) {
+              await updateDoc(doc(db, "bordrolar", kayit.bagliBordroId), { durum: 'Bekliyor', bankaId: '', bankaAdi: '', bankaDetay: '', islemId: '' });
+          }
+
+          if (kayit.bankaId && kayit.bankaId !== "KUR_FARKI") {
+              setTimeout(() => window.bankaEkstreAc(kayit.bankaId), 150);
+          } else {
+              document.getElementById('main-content').innerHTML = '<div class="alert alert-success mt-4">İşlem başarıyla silindi ve tüm bakiyeler güncellendi.</div>';
+          }
       } catch(e) { alert("Hata: " + e.message); }
   };
 
@@ -4269,46 +4358,306 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       finally { btn.disabled = false; btn.innerHTML = "Kaydet"; }
   };
 
-  window.islemModalAc = function(tur, bankaId) {
-      document.getElementById('i_tur').value = tur;
+  window.islemModalAc = function(mod, bankaId) {
+      document.getElementById('islemForm').reset();
       document.getElementById('i_bankaId').value = bankaId;
-      document.getElementById('islemModalBaslik').innerHTML = tur === 'Tahsilat' ? 'Tahsilat Al (Giriş)' : 'Ödeme Yap (Çıkış)';
-      
-      const select = document.getElementById('i_cariId');
-      select.innerHTML = '<option value="">-- Cari Seçiniz --</option>';
-      cariListesi.forEach(c => { select.innerHTML += `<option value="${c.id}">${c.unvan} (Bakiye: ${c.bakiye}€)</option>`; });
       document.getElementById('i_tarih').value = new Date().toISOString().split('T')[0];
+
+      const kaynakBanka = bankaListesi.find(b => b.id === bankaId);
+      const kaynakBirim = kaynakBanka ? kaynakBanka.paraBirimi : 'EUR';
+      if (document.getElementById('i_kaynakBankaBilgi')) {
+          document.getElementById('i_kaynakBankaBilgi').innerHTML = kaynakBanka
+              ? `<strong>${kaynakBanka.hesapAdi}</strong> <span class="badge bg-dark ms-1">${kaynakBirim}</span> <span class="text-muted ms-1">(Mevcut: ${(kaynakBanka.bakiye || 0).toFixed(2)} ${kaynakBirim === 'USD' ? '$' : '€'})</span>`
+              : '';
+      }
+
+      // 1. Cari Listesini Doldur
+      const cariSelect = document.getElementById('i_cariId');
+      cariSelect.innerHTML = '<option value="">-- Cari / Şahıs Seçiniz --</option>';
+      cariListesi.forEach(c => {
+          let bSembol = c.paraBirimi === 'USD' ? '$' : '€';
+          let grupAd = c.grup === 'Alici' ? 'Müşteri' : (c.grup === 'Satici' ? 'Tedarikçi' : (c.grup === 'Ortak' ? 'Ortak' : 'Personel'));
+          cariSelect.innerHTML += `<option value="${c.id}">[${grupAd}] ${c.unvan} (Bakiye: ${(c.bakiye || 0).toFixed(2)} ${bSembol})</option>`;
+      });
+
+      // 2. Virman Hedef Banka/Kasa Listesini Doldur
+      const hedefSelect = document.getElementById('i_hedefBankaId');
+      hedefSelect.innerHTML = '<option value="">-- Aktarılacak Hedef Banka / Kasa Seçin --</option>';
+      bankaListesi.filter(b => b.id !== bankaId).forEach(b => {
+          let bSembol = b.paraBirimi === 'USD' ? '$' : '€';
+          hedefSelect.innerHTML += `<option value="${b.id}" data-birim="${b.paraBirimi}">${b.hesapAdi} (${b.paraBirimi} • Bakiye: ${(b.bakiye || 0).toFixed(2)} ${bSembol})</option>`;
+      });
+
+      // 3. Maaş Personel & Bekleyen Bordro Listesini Doldur
+      const personelSelect = document.getElementById('i_personelId');
+      personelSelect.innerHTML = '<option value="">-- Çalışan / Direktör Seçin --</option>';
+      cariListesi.filter(c => c.grup === 'Calisan' || c.grup === 'Ortak').forEach(p => {
+          personelSelect.innerHTML += `<option value="${p.id}" data-maas="${p.netMaas || 0}">${p.unvan} (Net Maaş: ${(p.netMaas || 0).toFixed(2)} €)</option>`;
+      });
+
+      const bordroSelect = document.getElementById('i_bordroId');
+      bordroSelect.innerHTML = '<option value="">-- Serbest Maaş / Avans Çıkışı (Bordro Bağlama) --</option>';
+      bordroListesi.filter(bo => bo.durum !== 'Ödendi' && !bo.bankaId).forEach(bo => {
+          bordroSelect.innerHTML += `<option value="${bo.id}" data-cari="${bo.cariId}" data-tutar="${bo.netMaas}" data-donem="${bo.donem}">${bo.donem} Bordrosu - ${bo.cariUnvan} (${(bo.netMaas || 0).toFixed(2)} €)</option>`;
+      });
+
+      // 4. Bekleyen Vergi & Doprinosi Listesini Doldur
+      const vergiSelect = document.getElementById('i_vergiKayitId');
+      vergiSelect.innerHTML = '<option value="">-- Serbest Vergi / SGK Ödemesi (Manuel Tutar) --</option>';
+      vergiListesi.filter(v => v.durum === 'Bekliyor').forEach(v => {
+          vergiSelect.innerHTML += `<option value="${v.id}" data-tutar="${v.tutar}" data-aciklama="${v.tur} (${v.donem})">${v.donem} • ${v.tur} (${(v.tutar || 0).toFixed(2)} €)</option>`;
+      });
+
+      // Tıklanan Butona Göre Varsayılan İşlem Kategorisini Seç
+      const katSelect = document.getElementById('i_kategori');
+      if (mod === 'Tahsilat') katSelect.value = 'CariTahsilat';
+      else if (mod === 'Virman') katSelect.value = 'Virman';
+      else if (mod === 'Masraf') katSelect.value = 'BankaMasrafi';
+      else katSelect.value = 'CariOdeme';
+
+      window.bankaIslemTuruDegisti();
       new bootstrap.Modal(document.getElementById('islemModal')).show();
   };
 
+  window.bankaIslemTuruDegisti = function() {
+      const kat = document.getElementById('i_kategori').value;
+      const bankaId = document.getElementById('i_bankaId').value;
+      const kaynakBanka = bankaListesi.find(b => b.id === bankaId);
+
+      document.getElementById('alan_i_cari').classList.toggle('d-none', !(kat === 'CariTahsilat' || kat === 'CariOdeme'));
+      document.getElementById('alan_i_virman').classList.toggle('d-none', kat !== 'Virman');
+      document.getElementById('alan_i_masraf').classList.toggle('d-none', kat !== 'BankaMasrafi');
+      document.getElementById('alan_i_maas').classList.toggle('d-none', kat !== 'MaasOdeme');
+      document.getElementById('alan_i_vergi').classList.toggle('d-none', kat !== 'VergiSGK');
+
+      const baslikMap = {
+          'CariTahsilat': '<i class="fas fa-arrow-down me-2"></i>Müşteri / Cari Tahsilat Girişi',
+          'CariOdeme':    '<i class="fas fa-arrow-up me-2"></i>Tedarikçi / Ortak Cari Ödemesi',
+          'Virman':       '<i class="fas fa-right-left me-2"></i>Hesaplar Arası Virman / Nakit Çekme-Yatırma',
+          'BankaMasrafi': '<i class="fas fa-percent me-2"></i>Banka Komisyonu, SWIFT & Faiz Gideri',
+          'MaasOdeme':    '<i class="fas fa-id-badge me-2"></i>Personel / Direktör Maaş Ödemesi (Šifra 240)',
+          'VergiSGK':     '<i class="fas fa-landmark me-2"></i>Vergi & SGK / IOPPD Doprinosi Ödemesi (Šifra 253)',
+          'BankaGeliri':  '<i class="fas fa-coins me-2"></i>Faiz Geliri / Banka İadesi Girişi'
+      };
+      const sifraMap = {
+          'CariTahsilat': '310',
+          'CariOdeme':    '221',
+          'Virman':       '263',
+          'BankaMasrafi': '266',
+          'MaasOdeme':    '240',
+          'VergiSGK':     '253',
+          'BankaGeliri':  '265'
+      };
+
+      document.getElementById('islemModalBaslik').innerHTML = baslikMap[kat] || 'Banka İşlemi';
+      document.getElementById('i_cbcgSifra').value = sifraMap[kat] || '221';
+      document.getElementById('i_tur').value = (kat === 'CariTahsilat' || kat === 'BankaGeliri') ? 'Tahsilat' : 'Odeme';
+
+      if (kat === 'Virman') window.virmanHedefDegisti();
+      if (kat === 'BankaMasrafi') {
+          const mTuru = document.getElementById('i_masrafTuru').value;
+          if (!document.getElementById('i_aciklama').value) document.getElementById('i_aciklama').value = mTuru;
+      }
+  };
+
+  window.virmanHedefDegisti = function() {
+      const kaynakBanka = bankaListesi.find(b => b.id === document.getElementById('i_bankaId').value);
+      const hedefBanka = bankaListesi.find(b => b.id === document.getElementById('i_hedefBankaId').value);
+      const farkliDovizDiv = document.getElementById('alan_i_virman_doviz');
+      const tutar = parseFloat(document.getElementById('i_tutar').value) || 0;
+
+      if (kaynakBanka && hedefBanka && kaynakBanka.paraBirimi !== hedefBanka.paraBirimi) {
+          farkliDovizDiv.classList.remove('d-none');
+          let usdKur = parseFloat(document.getElementById('dash_usd_kur')?.value) || window.getSistemParam().varsayilanUsdKur || 0.92;
+          let tahminiHedef = kaynakBanka.paraBirimi === 'USD' ? (tutar * usdKur) : (tutar / usdKur);
+          if (tutar > 0 && (!document.getElementById('i_hedefTutar').value || document.activeElement?.id === 'i_tutar')) {
+              document.getElementById('i_hedefTutar').value = tahminiHedef.toFixed(2);
+          }
+      } else {
+          farkliDovizDiv.classList.add('d-none');
+          document.getElementById('i_hedefTutar').value = '';
+      }
+  };
+
+  window.bankaBordroSecildi = function() {
+      const sel = document.getElementById('i_bordroId');
+      const opt = sel.options[sel.selectedIndex];
+      if (opt && opt.value) {
+          document.getElementById('i_personelId').value = opt.dataset.cari || '';
+          document.getElementById('i_tutar').value = parseFloat(opt.dataset.tutar || 0).toFixed(2);
+          document.getElementById('i_aciklama').value = `Isplata neto zarade - ${opt.dataset.donem} Maaş Bordrosu`;
+      }
+  };
+
+  window.bankaPersonelSecildi = function() {
+      const pSel = document.getElementById('i_personelId');
+      const opt = pSel.options[pSel.selectedIndex];
+      if (opt && opt.value && !document.getElementById('i_bordroId').value) {
+          let maas = parseFloat(opt.dataset.maas || 0);
+          if (maas > 0 && !document.getElementById('i_tutar').value) document.getElementById('i_tutar').value = maas.toFixed(2);
+          if (!document.getElementById('i_aciklama').value) document.getElementById('i_aciklama').value = `Isplata neto zarade / Maaş Ödemesi`;
+      }
+  };
+
+  window.bankaVergiSecildi = function() {
+      const vSel = document.getElementById('i_vergiKayitId');
+      const opt = vSel.options[vSel.selectedIndex];
+      if (opt && opt.value) {
+          document.getElementById('i_tutar').value = parseFloat(opt.dataset.tutar || 0).toFixed(2);
+          document.getElementById('i_aciklama').value = `Vergi / IOPPD Ödemesi: ${opt.dataset.aciklama}`;
+      }
+  };
+
   window.islemKaydet = async function() {
+      const kat = document.getElementById('i_kategori').value;
       const tur = document.getElementById('i_tur').value; 
       const bankaId = document.getElementById('i_bankaId').value;
-      const cariId = document.getElementById('i_cariId').value;
+      const tarihVal = document.getElementById('i_tarih').value;
       const tutar = parseFloat(document.getElementById('i_tutar').value) || 0;
-      const aciklama = document.getElementById('i_aciklama').value;
+      const cbcgSifra = document.getElementById('i_cbcgSifra').value.trim();
+      let aciklama = document.getElementById('i_aciklama').value.trim();
 
-      if(!cariId || tutar <= 0) { alert("Lütfen cari seçip geçerli bir tutar girin."); return; }
+      if (!bankaId || !tarihVal || tutar <= 0) {
+          alert("Lütfen geçerli bir tarih ve tutar giriniz.");
+          return;
+      }
 
+      const kaynakBanka = bankaListesi.find(b => b.id === bankaId);
+      const islemTarihiObj = new Date(tarihVal);
       const btn = document.querySelector("#islemModal .btn-primary");
       btn.disabled = true; btn.innerHTML = "İşleniyor...";
 
       try {
-          await addDoc(collection(db, "hesapHareketleri"), {
-              bankaId: bankaId, cariId: cariId, tur: tur, tutar: tutar, aciklama: aciklama,
-              tarih: new Date(document.getElementById('i_tarih').value)
-          });
+          // 1. CARİ TAHSİLAT VEYA CARİ ÖDEME
+          if (kat === 'CariTahsilat' || kat === 'CariOdeme') {
+              const cariId = document.getElementById('i_cariId').value;
+              if (!cariId) { alert("Lütfen ilgili Cari / Ortak hesabı seçiniz."); return; }
 
-          const bakiyeDegisimi = tur === 'Tahsilat' ? tutar : -tutar;
-          await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(bakiyeDegisimi) });
+              await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId, cariId, tur, tutar, islemKategorisi: kat, cbcgSifra,
+                  aciklama: aciklama || (tur === 'Tahsilat' ? 'Cari Tahsilat' : 'Cari Ödeme'),
+                  tarih: islemTarihiObj
+              });
+              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(tur === 'Tahsilat' ? tutar : -tutar) });
+              await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(tur === 'Tahsilat' ? -tutar : tutar) });
+          }
 
-          const cariBakiyeDegisimi = tur === 'Tahsilat' ? -tutar : tutar;
-          await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(cariBakiyeDegisimi) });
+          // 2. HESAPLAR ARASI VİRMAN / NAKİT ÇEKME - YATIRMA / DÖVİZ AKTARIMI
+          else if (kat === 'Virman') {
+              const hedefBankaId = document.getElementById('i_hedefBankaId').value;
+              if (!hedefBankaId || hedefBankaId === bankaId) { alert("Lütfen aktarılacak hedef banka veya kasayı seçiniz."); return; }
+              const hedefBanka = bankaListesi.find(b => b.id === hedefBankaId);
+
+              let hedefTutar = tutar;
+              if (kaynakBanka.paraBirimi !== hedefBanka.paraBirimi) {
+                  hedefTutar = parseFloat(document.getElementById('i_hedefTutar').value) || 0;
+                  if (hedefTutar <= 0) { alert(`Farklı döviz birimleri arasında virman yapıyorsunuz. Lütfen hedef hesaba geçecek ${hedefBanka.paraBirimi} tutarını giriniz.`); return; }
+              }
+
+              let virmanNot = aciklama || `${kaynakBanka.hesapAdi} -> ${hedefBanka.hesapAdi} Virman`;
+
+              // Kaynak hesaptan çıkış hareketi
+              const cikisRef = await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId: bankaId, cariId: "VIRMAN", tur: "Odeme", tutar: tutar, hedefTutar: hedefTutar,
+                  islemKategorisi: "Virman", cbcgSifra: cbcgSifra || "263",
+                  karsiBankaId: hedefBankaId, karsiBankaAdi: hedefBanka.hesapAdi,
+                  aciklama: virmanNot, tarih: islemTarihiObj
+              });
+
+              // Hedef hesaba giriş hareketi
+              const girisRef = await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId: hedefBankaId, cariId: "VIRMAN", tur: "Tahsilat", tutar: hedefTutar, hedefTutar: tutar,
+                  islemKategorisi: "Virman", cbcgSifra: cbcgSifra || "263",
+                  karsiBankaId: bankaId, karsiBankaAdi: kaynakBanka.hesapAdi,
+                  virmanEsId: cikisRef.id,
+                  aciklama: virmanNot, tarih: islemTarihiObj
+              });
+
+              // Çıkış hareketine de eş ID'yi bağla (Tek tıkla çift taraflı silme koruması için)
+              await updateDoc(doc(db, "hesapHareketleri", cikisRef.id), { virmanEsId: girisRef.id });
+
+              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(-tutar) });
+              await updateDoc(doc(db, "bankalar", hedefBankaId), { bakiye: increment(hedefTutar) });
+          }
+
+          // 3. BANKA HAVALE / SWIFT MASRAFI, HESAP BAKIM ÜCRETİ VEYA FAİZ GİDERİ
+          else if (kat === 'BankaMasrafi') {
+              const masrafTuru = document.getElementById('i_masrafTuru').value;
+              await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId, cariId: "BANKA_MASRAFI", tur: "Odeme", tutar,
+                  islemKategorisi: "BankaMasrafi", masrafTuru, cbcgSifra: cbcgSifra || "266",
+                  aciklama: aciklama || masrafTuru,
+                  tarih: islemTarihiObj
+              });
+              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(-tutar) });
+          }
+
+          // 4. PERSONEL / DİREKTÖR MAAŞ ÖDEMESİ (BORDRO ENTEGRELİ)
+          else if (kat === 'MaasOdeme') {
+              const personelId = document.getElementById('i_personelId').value;
+              const bordroId = document.getElementById('i_bordroId').value;
+              if (!personelId) { alert("Lütfen maaş ödenecek çalışan veya direktörü seçiniz."); return; }
+              const personel = cariListesi.find(c => c.id === personelId);
+
+              const maasRef = await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId, cariId: personelId, personelAdi: personel ? personel.unvan : '',
+                  tur: "Odeme", tutar, islemKategorisi: "MaasOdeme", cbcgSifra: cbcgSifra || "240",
+                  bagliBordroId: bordroId || '',
+                  aciklama: aciklama || `Maaş Ödemesi (Isplata zarade) - ${personel ? personel.unvan : ''}`,
+                  tarih: islemTarihiObj
+              });
+
+              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(-tutar) });
+              await updateDoc(doc(db, "cariler", personelId), { bakiye: increment(tutar) });
+
+              if (bordroId) {
+                  let nolar = kaynakBanka.yerelHesap || kaynakBanka.iban || '';
+                  let bankaDetayStr = `${kaynakBanka.hesapAdi}${nolar ? ' (' + nolar + ')' : ''}`;
+                  await updateDoc(doc(db, "bordrolar", bordroId), {
+                      durum: 'Ödendi', bankaId: bankaId, bankaAdi: kaynakBanka.hesapAdi,
+                      bankaDetay: bankaDetayStr, islemId: maasRef.id, odemeTarihi: tarihVal
+                  });
+              }
+          }
+
+          // 5. VERGİ & SGK / IOPPD DOPRİNOSİ ÖDEMESİ (VERGİ MODÜLÜ ENTEGRELİ)
+          else if (kat === 'VergiSGK') {
+              const vergiKayitId = document.getElementById('i_vergiKayitId').value;
+              const vergiAltTur = document.getElementById('i_vergiAltTur').value;
+
+              await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId, cariId: "VERGI_DAIRESI", tur: "Odeme", tutar,
+                  islemKategorisi: "VergiSGK", vergiAltTur, cbcgSifra: cbcgSifra || "253",
+                  bagliVergiId: vergiKayitId || '',
+                  aciklama: aciklama || `${vergiAltTur} Ödemesi`,
+                  tarih: islemTarihiObj
+              });
+
+              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(-tutar) });
+
+              if (vergiKayitId) {
+                  await updateDoc(doc(db, "vergiler", vergiKayitId), {
+                      durum: 'Ödendi', odemeTarihi: serverTimestamp(), odenenBankaId: bankaId
+                  });
+              }
+          }
+
+          // 6. BANKA FAİZ GELİRİ / KOMİSYON İADESİ GİRİŞİ
+          else if (kat === 'BankaGeliri') {
+              await addDoc(collection(db, "hesapHareketleri"), {
+                  bankaId, cariId: "BANKA_GELIRI", tur: "Tahsilat", tutar,
+                  islemKategorisi: "BankaGeliri", cbcgSifra: cbcgSifra || "265",
+                  aciklama: aciklama || "Banka Faiz Geliri / Masraf İadesi",
+                  tarih: islemTarihiObj
+              });
+              await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(tutar) });
+          }
 
           bootstrap.Modal.getInstance(document.getElementById('islemModal')).hide();
           document.getElementById('islemForm').reset();
+          if (document.getElementById('ex_banka_bas')) window.bankaEkstreAc(bankaId);
       } catch(e) { alert("Hata: " + e.message); } 
-      finally { btn.disabled = false; btn.innerHTML = "İşlemi Tamamla"; }
+      finally { btn.disabled = false; btn.innerHTML = "<i class='fas fa-check me-1'></i> İşlemi Kaydet"; }
   };
 
   // ---------------- VERGİ VE YASAL ÖDEME İŞLEMLERİ ----------------
@@ -4494,15 +4843,26 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
       });
 
       islemListesi.forEach(i => {
+          if (i.islemKategorisi === 'Virman' || i.cariId === 'VIRMAN' || i.bankaId === 'KUR_FARKI') return;
           let dStr = i.tarih ? new Date(i.tarih.seconds * 1000).toISOString().split('T')[0] : '';
           if(dStr >= bas && dStr <= bit) {
               let b = bankaListesi.find(x => x.id === i.bankaId);
               let birim = b ? b.paraBirimi : 'EUR';
               let tutarEur = birim === 'USD' ? (i.tutar * usdKur) : i.tutar;
-              if(i.tur === 'Tahsilat') nakitGiris += tutarEur;
+              if(i.tur === 'Tahsilat') {
+                  nakitGiris += tutarEur;
+                  if (i.islemKategorisi === 'BankaGeliri' || i.cariId === 'BANKA_GELIRI') {
+                      fSatis += tutarEur;
+                      gelirKatMap['Faiz / Banka Geliri'] = (gelirKatMap['Faiz / Banka Geliri'] || 0) + tutarEur;
+                  }
+              }
               else if(i.tur === 'Odeme') {
                   nakitCikis += tutarEur;
-                  if(i.cariId === 'VERGI_DAIRESI') vergiCikis += tutarEur;
+                  if(i.cariId === 'VERGI_DAIRESI' || i.islemKategorisi === 'VergiSGK') vergiCikis += tutarEur;
+                  if(i.islemKategorisi === 'BankaMasrafi' || i.cariId === 'BANKA_MASRAFI') {
+                      fAlim += tutarEur;
+                      giderKatMap['Banka / Finansman'] = (giderKatMap['Banka / Finansman'] || 0) + tutarEur;
+                  }
               }
           }
       });
@@ -6955,40 +7315,130 @@ window.bankaEkstreAc = async function(bankaId, reRender = false) {
                 </div>
 
                 <div class="modal fade" id="islemModal" tabindex="-1">
-                    <div class="modal-dialog">
-                        <div class="modal-content">
-                            <div class="modal-header bg-primary text-white">
-                                <h5 class="modal-title" id="islemModalBaslik">İşlem Yap</h5>
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content border-0 shadow-lg">
+                            <div class="modal-header bg-dark text-white">
+                                <h5 class="modal-title fs-6 fw-bold" id="islemModalBaslik">Banka & Kasa İşlemi</h5>
                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                             </div>
-                            <div class="modal-body">
+                            <div class="modal-body p-4">
                                 <form id="islemForm">
                                     <input type="hidden" id="i_tur">
                                     <input type="hidden" id="i_bankaId">
-                                    
-                                    <div class="mb-3">
-                                        <label class="form-label">İlgili Cari (Kime/Kimden) *</label>
-                                        <select class="form-select" id="i_cariId" required></select>
+
+                                    <div class="p-2.5 px-3 mb-3 rounded-3 bg-light border d-flex justify-content-between align-items-center">
+                                        <span class="small text-muted fw-semibold">İşlem Yapılan Hesap:</span>
+                                        <span class="small" id="i_kaynakBankaBilgi"></span>
                                     </div>
-                                    <div class="row mb-3">
+
+                                    <div class="row g-3 mb-3">
+                                        <div class="col-md-8">
+                                            <label class="form-label small fw-bold text-dark">Bankacılık İşlem Türü *</label>
+                                            <select class="form-select border-primary fw-semibold" id="i_kategori" onchange="bankaIslemTuruDegisti()">
+                                                <optgroup label="Cari & Ortak İşlemleri">
+                                                    <option value="CariTahsilat">Müşteri / Cari Tahsilat Girişi (+)</option>
+                                                    <option value="CariOdeme">Tedarikçi / Ortak Cari Ödemesi (-)</option>
+                                                </optgroup>
+                                                <optgroup label="İç Transfer & Kasa İşlemleri">
+                                                    <option value="Virman">Hesaplar Arası Virman / Kasaya Nakit Çekme-Yatırma (⇄)</option>
+                                                </optgroup>
+                                                <optgroup label="Resmi Karadağ & Banka Giderleri">
+                                                    <option value="MaasOdeme">Personel / Direktör Maaş Ödemesi - Zarade (-)</option>
+                                                    <option value="VergiSGK">Vergi & SGK / IOPPD Doprinosi Ödemesi (-)</option>
+                                                    <option value="BankaMasrafi">Banka Havale/SWIFT Masrafı, Komisyon & Faiz Gideri (-)</option>
+                                                    <option value="BankaGeliri">Banka Faiz Geliri / Masraf İadesi Girişi (+)</option>
+                                                </optgroup>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small fw-bold text-secondary">CBCG Kodu (Šifra)</label>
+                                            <input type="text" class="form-control font-monospace text-center fw-bold" id="i_cbcgSifra" value="221" placeholder="Örn: 221, 240, 253">
+                                        </div>
+                                    </div>
+
+                                    <!-- 1. CARİ SEÇİM ALANI -->
+                                    <div class="mb-3" id="alan_i_cari">
+                                        <label class="form-label small fw-bold">İlgili Cari / Ortak Hesap (Kime / Kimden) *</label>
+                                        <select class="form-select" id="i_cariId"></select>
+                                    </div>
+
+                                    <!-- 2. VİRMAN (HESAPLAR ARASI TRANSFER) ALANI -->
+                                    <div class="p-3 mb-3 rounded-3 border border-primary bg-primary-subtle bg-opacity-25 d-none" id="alan_i_virman">
+                                        <label class="form-label small fw-bold text-primary"><i class="fas fa-right-left me-1"></i>Aktarılacak Hedef Banka veya Nakit Kasa *</label>
+                                        <select class="form-select mb-2" id="i_hedefBankaId" onchange="virmanHedefDegisti()"></select>
+                                        <div class="d-none mt-2 pt-2 border-top" id="alan_i_virman_doviz">
+                                            <label class="form-label small fw-bold text-dark">Hedef Hesaba Geçecek Karşılık Tutar (Döviz Dönüşümü) *</label>
+                                            <input type="number" class="form-control border-warning fw-bold" id="i_hedefTutar" step="0.01" placeholder="Hedef döviz tutarı">
+                                            <small class="text-muted" style="font-size:10.5px;">EUR ve USD hesaplar arası dönüşümde hedef hesaba net geçen tutarı giriniz.</small>
+                                        </div>
+                                    </div>
+
+                                    <!-- 3. BANKA MASRAFI & FAİZ GİDERİ ALANI -->
+                                    <div class="p-3 mb-3 rounded-3 border bg-light d-none" id="alan_i_masraf">
+                                        <label class="form-label small fw-bold text-dark"><i class="fas fa-percent text-danger me-1"></i>Banka Kesinti / Gider Kalemi *</label>
+                                        <select class="form-select" id="i_masrafTuru" onchange="document.getElementById('i_aciklama').value = this.value">
+                                            <option value="Održavanje računa (Aylık Hesap Bakım Ücreti)">Održavanje računa (Aylık Hesap Bakım Ücreti)</option>
+                                            <option value="Provizija za platni promet (Yurt İçi EFT/Havale Komisyonu)">Provizija za platni promet (Yurt İçi EFT/Havale Komisyonu)</option>
+                                            <option value="Inostrana SWIFT / OUR / SHA Provizija (Yurt Dışı Transfer Kesintisi)">Inostrana SWIFT / OUR / SHA Provizija (Yurt Dışı Transfer Kesintisi)</option>
+                                            <option value="Kartična provizija / članarina (Debit Kart Ücreti)">Kartična provizija / članarina (Debit Kart Ücreti)</option>
+                                            <option value="Kamata i bankarski troškovi (Banka Faiz Gideri)">Kamata i bankarski troškovi (Banka Faiz Gideri)</option>
+                                        </select>
+                                        <small class="text-muted d-block mt-1" style="font-size:10.5px;">Bu kayıt cari gerektirmez; doğrudan banka bakiyesinden düşer ve P&L raporuna "Banka / Finansman" gideri olarak işlenir.</small>
+                                    </div>
+
+                                    <!-- 4. MAAŞ & BORDRO ÖDEMESİ ALANI -->
+                                    <div class="p-3 mb-3 rounded-3 border border-info bg-light d-none" id="alan_i_maas">
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold text-dark">Bekleyen Bordrodan Seç (Opsiyonel)</label>
+                                                <select class="form-select" id="i_bordroId" onchange="bankaBordroSecildi()"></select>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-bold text-dark">Çalışan / Direktör *</label>
+                                                <select class="form-select" id="i_personelId" onchange="bankaPersonelSecildi()"></select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 5. VERGİ & SGK / IOPPD DOPRİNOSİ ALANI -->
+                                    <div class="p-3 mb-3 rounded-3 border border-warning bg-light d-none" id="alan_i_vergi">
+                                        <div class="row g-2">
+                                            <div class="col-md-7">
+                                                <label class="form-label small fw-bold text-dark">Bekleyen Vergi / Doprinosi Tahakkuku Seç</label>
+                                                <select class="form-select" id="i_vergiKayitId" onchange="bankaVergiSecildi()"></select>
+                                            </div>
+                                            <div class="col-md-5">
+                                                <label class="form-label small fw-bold text-dark">Vergi Türü (Manuel ise)</label>
+                                                <select class="form-select" id="i_vergiAltTur">
+                                                    <option value="IOPPD - Doprinosi (SGK / Prim)">IOPPD - Doprinosi (SGK)</option>
+                                                    <option value="PDV (KDV Ödemesi)">PDV (KDV Ödemesi)</option>
+                                                    <option value="Porez na dobit (Kurumlar Vergisi)">Porez na dobit (Kurumlar V.)</option>
+                                                    <option value="Porez po odbitku (Stopaj Vergisi)">Porez po odbitku (Stopaj)</option>
+                                                    <option value="Administrativna / Komunalna Taksa">Resmi Harç / Taksa</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-3 mb-3">
                                         <div class="col-md-6">
-                                            <label class="form-label">İşlem Tarihi *</label>
+                                            <label class="form-label small fw-bold">İşlem Tarihi (Datum valute) *</label>
                                             <input type="date" class="form-control" id="i_tarih" required>
                                         </div>
                                         <div class="col-md-6">
-                                            <label class="form-label">Tutar *</label>
-                                            <input type="number" class="form-control" id="i_tutar" step="0.01" required>
+                                            <label class="form-label small fw-bold">Çıkan / Giren Tutar *</label>
+                                            <input type="number" class="form-control fw-bold" id="i_tutar" step="0.01" onkeyup="if(document.getElementById('i_kategori').value==='Virman') virmanHedefDegisti()" required>
                                         </div>
                                     </div>
-                                    <div class="mb-3">
-                                        <label class="form-label">Açıklama (Dekont No / Detay)</label>
-                                        <input type="text" class="form-control" id="i_aciklama">
+                                    <div class="mb-0">
+                                        <label class="form-label small fw-bold">Açıklama / Dekont & Izvod Referansı (Svrha plaćanja)</label>
+                                        <input type="text" class="form-control" id="i_aciklama" placeholder="Örn: Izvod br. 14 - Održavanje računa / Nalog za prenos">
                                     </div>
                                 </form>
                             </div>
-                            <div class="modal-footer">
+                            <div class="modal-footer bg-light">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
-                                <button type="button" class="btn btn-primary" onclick="islemKaydet()">İşlemi Tamamla</button>
+                                <button type="button" class="btn btn-primary px-4 fw-bold" onclick="islemKaydet()"><i class="fas fa-check me-1"></i> İşlemi Kaydet</button>
                             </div>
                         </div>
                     </div>
