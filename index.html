@@ -1921,11 +1921,15 @@
     let giderDagilimi = {};
     let gelirDagilimi = {};
 
+    // Faturalardan SGK/Bağ-Kur girilen ayları takip et (Bordro veya Vergi sekmesiyle çift sayılmasını önler!)
+    let faturadanSgkGirilenAylar = new Set();
+
     faturaListesi.forEach(f => {
         if(!f.tarih || f.durum === 'Iptal') return;
         let [y, m] = f.tarih.split('-');
         if(y === seciliYil) { 
             let ayIndex = parseInt(m) - 1;
+            let donemKey = `${y}-${m}`;
             let tutarEur = f.paraBirimi === 'USD' ? (f.toplamTutar * usdKur) : f.toplamTutar;
             
             if(f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') {
@@ -1935,7 +1939,14 @@
             }
             else if(f.tur === 'Alim') {
                 aylikVeri[ayIndex].gider += tutarEur;
-                let kat = f.kategori || 'Genel Gider';
+                let hamKat = (f.kategori || 'Genel Gider').trim();
+                let birlesikKontrol = `${hamKat} ${f.aciklama || ''}`.toLowerCase();
+                let isSgkFaturasi = birlesikKontrol.includes('bağ-kur') || birlesikKontrol.includes('bag-kur') || birlesikKontrol.includes('bağkur') || birlesikKontrol.includes('doprinosi') || birlesikKontrol.includes('sgk');
+
+                // "Bağ-Kur Payments" ile "Bağ-Kur / Doprinosi (SGK)" kalemlerini tek başlıkta birleştir
+                let kat = isSgkFaturasi ? 'Bağ-Kur / Doprinosi (SGK)' : hamKat;
+                if (isSgkFaturasi) faturadanSgkGirilenAylar.add(donemKey);
+
                 giderDagilimi[kat] = (giderDagilimi[kat] || 0) + tutarEur;
             }
         }
@@ -1959,14 +1970,15 @@
                 aylikVeri[ayIdx].gider += netM;
                 giderDagilimi['Yönetici & Personel Maaşları'] = (giderDagilimi['Yönetici & Personel Maaşları'] || 0) + netM;
             }
-            if (dopM > 0) {
+            // Eğer o ay danışman (Nermin Güney vb.) cari faturasıyla SGK zaten gider yazıldıysa bordrodaki Doprinosi'yi ikinci kez ekleme!
+            if (dopM > 0 && !faturadanSgkGirilenAylar.has(donemStr)) {
                 aylikVeri[ayIdx].gider += dopM;
                 giderDagilimi['Bağ-Kur / Doprinosi (SGK)'] = (giderDagilimi['Bağ-Kur / Doprinosi (SGK)'] || 0) + dopM;
             }
         }
     });
 
-    // 3C. Vergi Sekmesindeki Doprinosi ve Vergileri P&L Giderine Yaz (Bordroda Sayılan Ayı Çift Saymaz)
+    // 3C. Vergi Sekmesindeki Doprinosi ve Vergileri P&L Giderine Yaz (Fatura veya Bordroda Sayılan Ayı Çift Saymaz)
     let sayilanVergiIdleri = new Set();
     vergiListesi.forEach(vg => {
         let donemStr = vg.donem || (vg.sonTarih ? vg.sonTarih.substring(0, 7) : '');
@@ -1974,7 +1986,7 @@
         let [y, m] = donemStr.split('-');
         if (y === seciliYil) {
             let isDop = (vg.tur || '').toLowerCase().includes('doprinosi');
-            if (isDop && vg.donem && bordroDonemleriDash.has(vg.donem)) {
+            if (isDop && (bordroDonemleriDash.has(donemStr) || faturadanSgkGirilenAylar.has(donemStr))) {
                 sayilanVergiIdleri.add(vg.id);
                 return;
             }
@@ -2009,7 +2021,6 @@
             gelirDagilimi['Faiz / Banka Geliri'] = (gelirDagilimi['Faiz / Banka Geliri'] || 0) + tutarEur;
         }
         else if (isl.islemKategorisi === 'MaasOdeme' || acikLow.includes('maaş ödemesi') || acikLow.includes('zarade')) {
-            // Eğer bu ödeme kayıtlı bir bordroya bağlıysa 3B'de zaten sayıldı, iki kez sayma!
             let bordrodaVarMi = isl.bagliBordroId || sayilanBordroIslemIdleri.has(isl.id) || bordroListesi.some(bo => bo.cariId === isl.cariId && acikLow.includes(bo.donem || '___'));
             if (bordrodaVarMi) return;
             aylikVeri[ayIdx].gider += tutarEur;
@@ -2017,10 +2028,10 @@
         }
         else if (isl.islemKategorisi === 'VergiSGK' || isl.cariId === 'VERGI_DAIRESI') {
             if (isl.bagliVergiId && sayilanVergiIdleri.has(isl.bagliVergiId)) return;
-            let ayniVergiVarMi = vergiListesi.some(v => v.durum === 'Ödendi' && Math.abs((v.tutar || 0) - (isl.tutar || 0)) < 0.05 && (v.donem || '').startsWith(y));
-            if (ayniVergiVarMi && !isl.islemKategorisi) return;
-
             let isDopB = ((isl.vergiAltTur || '') + ' ' + acikLow).includes('doprinosi') || acikLow.includes('sgk') || acikLow.includes('bağ-kur');
+            // Eğer aynı yıl içinde bordrolar veya vergi tahakkukları zaten Doprinosi'yi saydıysa toplu banka ödemesini (örn: 500 € geçmiş dönem kapaması) ikinci kez gider yazma!
+            if (isDopB && (bordroDonemleriDash.size > 0 || sayilanVergiIdleri.size > 0)) return;
+
             aylikVeri[ayIdx].gider += tutarEur;
             giderDagilimi[isDopB ? 'Bağ-Kur / Doprinosi (SGK)' : 'Vergi & Resmi Harçlar'] = (giderDagilimi[isDopB ? 'Bağ-Kur / Doprinosi (SGK)' : 'Vergi & Resmi Harçlar'] || 0) + tutarEur;
         }
@@ -5165,7 +5176,8 @@
       const basAy = bas.substring(0, 7);
       const bitAy = bit.substring(0, 7);
 
-      // 1. Faturaları Tara
+      // 1. Faturaları Tara (Danışman cari faturasıyla girilen Bağ-Kur aylarını işaretleyerek mükerrerliği önle)
+      let raporFaturaSgkAylari = new Set();
       faturaListesi.forEach(f => {
           if(f.tarih >= bas && f.tarih <= bit && f.durum !== 'Iptal') {
               let tutarEur = f.paraBirimi === 'USD' ? (f.toplamTutar * usdKur) : f.toplamTutar;
@@ -5180,34 +5192,50 @@
                   gelirKatMap[kat] = (gelirKatMap[kat] || 0) + tutarEur;
               }
               else if(f.tur === 'Alim') {
-                  fAlimFatura += tutarEur;
-                  let kat = f.kategori || 'Faturalı Satınalma & Genel Gider';
-                  giderKatMap[kat] = (giderKatMap[kat] || 0) + tutarEur;
+                  let hamKat = (f.kategori || 'Faturalı Satınalma & Genel Gider').trim();
+                  let birlesikK = `${hamKat} ${f.aciklama || ''}`.toLowerCase();
+                  let isSgkFt = birlesikK.includes('bağ-kur') || birlesikK.includes('bag-kur') || birlesikK.includes('bağkur') || birlesikK.includes('doprinosi') || birlesikK.includes('sgk');
+                  if (isSgkFt) {
+                      raporFaturaSgkAylari.add(f.tarih.substring(0, 7));
+                      fEkVergiGider += tutarEur;
+                      giderKatMap['Bağ-Kur / Doprinosi (SGK)'] = (giderKatMap['Bağ-Kur / Doprinosi (SGK)'] || 0) + tutarEur;
+                  } else {
+                      fAlimFatura += tutarEur;
+                      giderKatMap[hamKat] = (giderKatMap[hamKat] || 0) + tutarEur;
+                  }
               }
           }
       });
 
-      // 2. Dönem Bordrolarını (Net Maaş + Doprinosi Brüt Maliyet) P&L Giderine Ekle
+      // 2. Dönem Bordrolarını P&L Giderine Ekle (O ay faturadan SGK girildiyse Doprinosi'yi ikinci kez ekleme!)
       let bordroDonemleriSet = new Set();
       bordroListesi.forEach(bo => {
-          let bKontrolTarih = bo.tarih || (bo.donem ? bo.donem + '-01' : '');
-          if ((bo.donem && bo.donem >= basAy && bo.donem <= bitAy) || (bKontrolTarih >= bas && bKontrolTarih <= bit)) {
-              let brut = parseFloat(bo.brutoMaas) || ((parseFloat(bo.netMaas)||0) + (parseFloat(bo.doprinosi)||0));
-              fMaasBrutGider += brut;
-              if (bo.donem) bordroDonemleriSet.add(bo.donem);
-              giderKatMap['Personel & Direktör Brüt Maaş/SGK'] = (giderKatMap['Personel & Direktör Brüt Maaş/SGK'] || 0) + brut;
+          let bDonem = bo.donem || (bo.tarih ? bo.tarih.substring(0, 7) : '');
+          let bKontrolTarih = bo.tarih || (bDonem ? bDonem + '-01' : '');
+          if ((bDonem && bDonem >= basAy && bDonem <= bitAy) || (bKontrolTarih >= bas && bKontrolTarih <= bit)) {
+              let netM = parseFloat(bo.netMaas) || 0;
+              let dopM = parseFloat(bo.doprinosi) || 0;
+              if (bDonem) bordroDonemleriSet.add(bDonem);
+              if (netM > 0) {
+                  fMaasBrutGider += netM;
+                  giderKatMap['Yönetici & Personel Maaşları'] = (giderKatMap['Yönetici & Personel Maaşları'] || 0) + netM;
+              }
+              if (dopM > 0 && !raporFaturaSgkAylari.has(bDonem)) {
+                  fEkVergiGider += dopM;
+                  giderKatMap['Bağ-Kur / Doprinosi (SGK)'] = (giderKatMap['Bağ-Kur / Doprinosi (SGK)'] || 0) + dopM;
+              }
           }
       });
 
-      // 3. Bordrosu Olmayan Aylardaki Doprinosi ve Diğer Vergi Tahakkuklarını Ekle (Mükerrerliği Önleyerek)
+      // 3. Bordrosu ve SGK Faturası Olmayan Aylardaki Doprinosi ve Vergi Tahakkuklarını Ekle
       vergiListesi.forEach(vg => {
           if (vg.donem && vg.donem >= basAy && vg.donem <= bitAy) {
               let isDop = (vg.tur || '').toLowerCase().includes('doprinosi');
-              if (isDop && bordroDonemleriSet.has(vg.donem)) return; // Bordroda brüt içinde zaten sayıldı
-              if ((vg.tur || '').toLowerCase().includes('kurumlar')) return; // Faaliyet gideri değil, kâr üzerinden vergi
+              if (isDop && (bordroDonemleriSet.has(vg.donem) || raporFaturaSgkAylari.has(vg.donem))) return;
+              if ((vg.tur || '').toLowerCase().includes('kurumlar')) return;
               let vTutar = parseFloat(vg.tutar) || 0;
               fEkVergiGider += vTutar;
-              let vKat = isDop ? 'IOPPD / Doprinosi (SGK Tahakkuku)' : `Vergi & Harçlar (${vg.tur})`;
+              let vKat = isDop ? 'Bağ-Kur / Doprinosi (SGK)' : `Vergi & Harçlar (${vg.tur})`;
               giderKatMap[vKat] = (giderKatMap[vKat] || 0) + vTutar;
           }
       });
