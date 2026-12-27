@@ -480,6 +480,7 @@
               snapshot.forEach((doc) => { bordroListesi.push({ id: doc.id, ...doc.data() }); });
               bordroListesi.sort((a,b) => (b.donem || '').localeCompare(a.donem || ''));
               if (document.getElementById('bordroTabloGovdesi')) { window.bordrolariCiz(); }
+              if (typeof window.dashboardCiz === 'function') { window.dashboardCiz(); }
           });
 
           // KÂR PAYLARINI DİNLE
@@ -1214,11 +1215,15 @@
           const tarihBelge = document.getElementById('y_tarih')?.value ? document.getElementById('y_tarih').value.split('-').reverse().join('.') : new Date().toLocaleDateString('tr-TR');
           const temizSirketUnvan = sirketUnvan.replace(/^"+|"+$/g, '');
           const temizBankaAdi = (banka && banka.bankaAdi) ? banka.bankaAdi.toUpperCase() : (v.banka ? v.banka.split(',')[0].toUpperCase() : 'HIPOTEKARNA BANKA AD PODGORICA');
+          const isNakitKasa = (banka && banka.tur === 'Kasa');
+          const clan2Metni = isNakitKasa
+              ? `Zajmodavac je iznos iz Člana 1 stavio na raspolaganje Zajmoprimcu gotovinskom uplatom u blagajnu društva / direktnim podmirenjem osnivačkih i tekućih troškova poslovanja u periodu otvaranja bankarskog računa, po Ugovoru od ${tarihBelge}. godine.`
+              : `Zajmodavac će iznos iz Člana 1 uplatiti na poslovni račun Zajmoprimca broj: ${gonderenYerelHesap} (IBAN: ${gonderenIban}) kod ${temizBankaAdi}, sa naznakom svrhe plaćanja: "Uplata pozajmice osnivača za likvidnost po Ugovoru od ${tarihBelge}. god." (Šifra plaćanja: 280 / 560).`;
 
           kurum = `INTERNI UGOVOR (${ortakAd} & ${v.unvan || 'EURO VERITAS DOO'})`;
           konu = `UGOVOR O KRATKOROČNOJ BESKAMATNOJ POZAJMICI OSNIVAČA ZA LIKVIDNOST (${tutarStrDe} EUR)`;
-          metin = `Zaključen dana ${tarihBelge}. godine u Podgorici, između:\n\n1. ${ortakAd}, osnivač sa 100% udjela u društvu (Broj pasoša / ID: ${ortakKimlik}), kao Zajmodavca (u daljem tekstu: Zajmodavac),\ni\n2. D.O.O. "${temizSirketUnvan}", sa sjedištem na adresi ${v.adres || 'Slobode 80, Podgorica'}, PIB: ${pibNo}, Matični broj: ${v.sicilNo || '51340456'}, koje zastupa izvršni direktor ${direktorTemiz}, kao Zajmoprimca (u daljem tekstu: Zajmoprimac).\n\nČlan 1. (Predmet ugovora)\nZajmodavac (osnivač) odobrava i uplaćuje Zajmoprimcu (svom privrednom društvu) kratkoročnu novčanu pozajmicu u iznosu od ${tutarStrDe} EUR, isključivo u svrhu održavanja tekuće likvidnosti i izmirenja redovnih poslovnih obaveza društva.\n\nČlan 2. (Način uplate)\nZajmodavac će iznos iz Člana 1 uplatiti na poslovni račun Zajmoprimca broj: ${gonderenYerelHesap} (IBAN: ${gonderenIban}) kod ${temizBankaAdi}, sa naznakom svrhe plaćanja: "Uplata pozajmice osnivača za likvidnost po Ugovoru od ${tarihBelge}. god." (Šifra plaćanja: 280 / 560).\n\nČlan 3. (Kamatna stopa)\nUgovorne strane saglasno utvrđuju da je ova pozajmica BESKAMATNA (kamata iznosi 0,00%), te Zajmoprimac nema obavezu obračuna niti plaćanja kamate Zajmodavcu.\n\nČlan 4. (Rok i način vraćanja pozajmice)\nZajmoprimac se obavezuje da primljeni iznos pozajmice od ${tutarStrDe} EUR vrati Zajmodavcu najkasnije u roku od 12 (dvanaest) mjeseci od dana uplate, odnosno ranije — parcijalno (u više rata) ili u cjelosti — kada to finansijske mogućnosti i likvidnost društva dozvole, bezgotovinskim prenosom sa poslovnog računa društva na račun Zajmodavca ili isplatom u skladu sa propisima (svrha: "Povraćaj pozajmice osnivača").\n\nČlan 5. (Završne odredbe)\nOvaj ugovor stupa na snagu danom potpisivanja i sačinjen je u 3 (tri) istovjetna primjerka: jedan za poslovnu banku, jedan za računovodstvo Zajmoprimca i jedan za Zajmodavca.`;
-      }
+          metin = `Zaključen dana ${tarihBelge}. godine u Podgorici, između:\n\n1. ${ortakAd}, osnivač sa 100% udjela u društvu (Broj pasoša / ID: ${ortakKimlik}), kao Zajmodavca (u daljem tekstu: Zajmodavac),\ni\n2. D.O.O. "${temizSirketUnvan}", sa sjedištem na adresi ${v.adres || 'Slobode 80, Podgorica'}, PIB: ${pibNo}, Matični broj: ${v.sicilNo || '51340456'}, koje zastupa izvršni direktor ${direktorTemiz}, kao Zajmoprimca (u daljem tekstu: Zajmoprimac).\n\nČlan 1. (Predmet ugovora)\nZajmodavac (osnivač) odobrava i uplaćuje Zajmoprimcu (svom privrednom društvu) kratkoročnu novčanu pozajmicu u iznosu od ${tutarStrDe} EUR, isključivo u svrhu održavanja tekuće likvidnosti i izmirenja redovnih poslovnih obaveza društva.\n\nČlan 2. (Način uplate)\n${clan2Metni}\n\nČlan 3. (Kamatna stopa)\nUgovorne strane saglasno utvrđuju da je ova pozajmica BESKAMATNA (kamata iznosi 0,00%), te Zajmoprimac nema obavezu obračuna niti plaćanja kamate Zajmodavcu.\n\nČlan 4. (Rok i način vraćanja pozajmice)\nZajmoprimac se obavezuje da primljeni iznos pozajmice od ${tutarStrDe} EUR vrati Zajmodavcu najkasnije u roku od 12 (dvanaest) mjeseci od dana uplate, odnosno ranije — parcijalno (u više rata) ili u cjelosti — kada to finansijske mogućnosti i likvidnost društva dozvole, bezgotovinskim prenosom sa poslovnog računa društva na račun Zajmodavca ili isplatom u skladu sa propisima (svrha: "Povraćaj pozajmice osnivača").\n\nČlan 5. (Završne odredbe)\nOvaj ugovor stupa na snagu danom potpisivanja i sačinjen je u 3 (tri) istovjetna primjerka: jedan za poslovnu banku, jedan za računovodstvo Zajmoprimca i jedan za Zajmodavca.`;
+            }
 
       if (kurum) document.getElementById('y_kurum').value = kurum;
       if (konu) document.getElementById('y_konu').value = konu;
@@ -1755,9 +1760,15 @@
 
           for (const c of cariListesi) {
               let olmasiGereken = 0;
-              faturaListesi.filter(f => f.cariId === c.id).forEach(f => {
+              faturaListesi.filter(f => f.cariId === c.id && f.durum !== 'Iptal').forEach(f => {
                   let isSatis = (f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis');
                   olmasiGereken += isSatis ? (f.toplamTutar || 0) : -(f.toplamTutar || 0);
+              });
+              bordroListesi.filter(bo => bo.cariId === c.id).forEach(bo => {
+                  olmasiGereken -= (parseFloat(bo.netMaas) || 0);
+              });
+              karPayiListesi.filter(kp => kp.cariId === c.id).forEach(kp => {
+                  olmasiGereken -= (parseFloat(kp.netTutar) || 0);
               });
               islemListesi.filter(i => i.cariId === c.id).forEach(i => {
                   olmasiGereken += (i.tur === 'Tahsilat' ? -(i.tutar || 0) : (i.tutar || 0));
@@ -1930,27 +1941,93 @@
         }
     });
 
-    // Bankadan doğrudan girilen Banka Masrafı, Komisyon & Faizleri P&L tablosuna otomatik dahil et
-    islemListesi.forEach(isl => {
-        if (!isl.tarih || !isl.tarih.seconds) return;
-        if (isl.islemKategorisi !== 'BankaMasrafi' && isl.cariId !== 'BANKA_MASRAFI' && isl.islemKategorisi !== 'BankaGeliri' && isl.cariId !== 'BANKA_GELIRI') return;
-        let dStr = new Date(isl.tarih.seconds * 1000).toISOString().split('T')[0];
-        let [y, m] = dStr.split('-');
+    // 3B. Maaş Bordrolarını (Net Maaş + Doprinosi) İlgili Bordro Ayının P&L Giderine Yaz
+    let bordroDonemleriDash = new Set();
+    let sayilanBordroIslemIdleri = new Set();
+    bordroListesi.forEach(bo => {
+        let donemStr = bo.donem || (bo.tarih ? bo.tarih.substring(0, 7) : '');
+        if (!donemStr) return;
+        let [y, m] = donemStr.split('-');
         if (y === seciliYil) {
             let ayIdx = parseInt(m) - 1;
-            let bnk = bankaListesi.find(b => b.id === isl.bankaId);
-            let tutarEur = (bnk && bnk.paraBirimi === 'USD') ? ((isl.tutar || 0) * usdKur) : (isl.tutar || 0);
-            if (isl.islemKategorisi === 'BankaMasrafi' || isl.cariId === 'BANKA_MASRAFI') {
-                aylikVeri[ayIdx].gider += tutarEur;
-                giderDagilimi['Banka / Finansman'] = (giderDagilimi['Banka / Finansman'] || 0) + tutarEur;
-            } else {
-                aylikVeri[ayIdx].gelir += tutarEur;
-                gelirDagilimi['Faiz / Banka Geliri'] = (gelirDagilimi['Faiz / Banka Geliri'] || 0) + tutarEur;
+            let netM = parseFloat(bo.netMaas) || 0;
+            let dopM = parseFloat(bo.doprinosi) || 0;
+            if (bo.donem) bordroDonemleriDash.add(bo.donem);
+            if (bo.islemId) sayilanBordroIslemIdleri.add(bo.islemId);
+
+            if (netM > 0) {
+                aylikVeri[ayIdx].gider += netM;
+                giderDagilimi['Yönetici & Personel Maaşları'] = (giderDagilimi['Yönetici & Personel Maaşları'] || 0) + netM;
+            }
+            if (dopM > 0) {
+                aylikVeri[ayIdx].gider += dopM;
+                giderDagilimi['Bağ-Kur / Doprinosi (SGK)'] = (giderDagilimi['Bağ-Kur / Doprinosi (SGK)'] || 0) + dopM;
             }
         }
     });
 
+    // 3C. Vergi Sekmesindeki Doprinosi ve Vergileri P&L Giderine Yaz (Bordroda Sayılan Ayı Çift Saymaz)
+    let sayilanVergiIdleri = new Set();
+    vergiListesi.forEach(vg => {
+        let donemStr = vg.donem || (vg.sonTarih ? vg.sonTarih.substring(0, 7) : '');
+        if (!donemStr) return;
+        let [y, m] = donemStr.split('-');
+        if (y === seciliYil) {
+            let isDop = (vg.tur || '').toLowerCase().includes('doprinosi');
+            if (isDop && vg.donem && bordroDonemleriDash.has(vg.donem)) {
+                sayilanVergiIdleri.add(vg.id);
+                return;
+            }
+            if ((vg.tur || '').toLowerCase().includes('kurumlar')) return;
+            let ayIdx = parseInt(m) - 1;
+            let vTutar = parseFloat(vg.tutar) || 0;
+            sayilanVergiIdleri.add(vg.id);
+            aylikVeri[ayIdx].gider += vTutar;
+            let katAd = isDop ? 'Bağ-Kur / Doprinosi (SGK)' : 'Vergi & Resmi Harçlar';
+            giderDagilimi[katAd] = (giderDagilimi[katAd] || 0) + vTutar;
+        }
+    });
+
+    // 3D. Bankadan Doğrudan Girilen Banka Masrafı, Bordrosuz Maaş Ödemesi ve Tahakkuksuz SGK/Vergi Ödemelerini P&L'e Yaz
+    islemListesi.forEach(isl => {
+        if (!isl.tarih || !isl.tarih.seconds) return;
+        let dStr = new Date(isl.tarih.seconds * 1000).toISOString().split('T')[0];
+        let [y, m] = dStr.split('-');
+        if (y !== seciliYil) return;
+
+        let ayIdx = parseInt(m) - 1;
+        let bnk = bankaListesi.find(b => b.id === isl.bankaId);
+        let tutarEur = (bnk && bnk.paraBirimi === 'USD') ? ((isl.tutar || 0) * usdKur) : (isl.tutar || 0);
+        let acikLow = (isl.aciklama || '').toLowerCase();
+
+        if (isl.islemKategorisi === 'BankaMasrafi' || isl.cariId === 'BANKA_MASRAFI') {
+            aylikVeri[ayIdx].gider += tutarEur;
+            giderDagilimi['Banka / Finansman'] = (giderDagilimi['Banka / Finansman'] || 0) + tutarEur;
+        } 
+        else if (isl.islemKategorisi === 'BankaGeliri' || isl.cariId === 'BANKA_GELIRI') {
+            aylikVeri[ayIdx].gelir += tutarEur;
+            gelirDagilimi['Faiz / Banka Geliri'] = (gelirDagilimi['Faiz / Banka Geliri'] || 0) + tutarEur;
+        }
+        else if (isl.islemKategorisi === 'MaasOdeme' || acikLow.includes('maaş ödemesi') || acikLow.includes('zarade')) {
+            // Eğer bu ödeme kayıtlı bir bordroya bağlıysa 3B'de zaten sayıldı, iki kez sayma!
+            let bordrodaVarMi = isl.bagliBordroId || sayilanBordroIslemIdleri.has(isl.id) || bordroListesi.some(bo => bo.cariId === isl.cariId && acikLow.includes(bo.donem || '___'));
+            if (bordrodaVarMi) return;
+            aylikVeri[ayIdx].gider += tutarEur;
+            giderDagilimi['Yönetici & Personel Maaşları'] = (giderDagilimi['Yönetici & Personel Maaşları'] || 0) + tutarEur;
+        }
+        else if (isl.islemKategorisi === 'VergiSGK' || isl.cariId === 'VERGI_DAIRESI') {
+            if (isl.bagliVergiId && sayilanVergiIdleri.has(isl.bagliVergiId)) return;
+            let ayniVergiVarMi = vergiListesi.some(v => v.durum === 'Ödendi' && Math.abs((v.tutar || 0) - (isl.tutar || 0)) < 0.05 && (v.donem || '').startsWith(y));
+            if (ayniVergiVarMi && !isl.islemKategorisi) return;
+
+            let isDopB = ((isl.vergiAltTur || '') + ' ' + acikLow).includes('doprinosi') || acikLow.includes('sgk') || acikLow.includes('bağ-kur');
+            aylikVeri[ayIdx].gider += tutarEur;
+            giderDagilimi[isDopB ? 'Bağ-Kur / Doprinosi (SGK)' : 'Vergi & Resmi Harçlar'] = (giderDagilimi[isDopB ? 'Bağ-Kur / Doprinosi (SGK)' : 'Vergi & Resmi Harçlar'] || 0) + tutarEur;
+        }
+    });
+
     let kzHtml = '';
+
     let toplamGelir = 0; let toplamGider = 0;
     aylikVeri.forEach((veri, index) => {
         if(veri.gelir > 0 || veri.gider > 0) {
@@ -2784,36 +2861,113 @@
     let bitTarih = reRender && document.getElementById('ex_bit') ? document.getElementById('ex_bit').value : '';
 
     let tamHareketler = [];
-    faturaListesi.filter(f => f.cariId === cariId).forEach(f => {
+    let pozajmicaNet = 0;
+    let maasNet = 0;
+
+    // 1. Ticari Faturalar
+    faturaListesi.filter(f => f.cariId === cariId && f.durum !== 'Iptal').forEach(f => {
         let ekAciklama = f.aciklama ? ` - <span class="text-muted">${f.aciklama}</span>` : '';
         let isSatis = (f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis');
         let tipIsmi = isSatis ? (f.tur === 'Ihracat' ? 'Hizmet İhracatı' : 'Satış Faturası') : 'Alım Faturası';
-        
         tamHareketler.push({ id: f.id, tipKodu: 'fatura', tarih: f.tarih, tip: tipIsmi, 
             aciklama: `Fatura No: ${f.faturaNo}${ekAciklama}`, tutar: isSatis ? f.toplamTutar : -f.toplamTutar, hamTarih: new Date(f.tarih).getTime() });
     });
+
+    // 2. Resmi Maaş Bordrosu Tahakkukları (335 Personel/Direktör Maaş Alacağı Doğumu: -netMaas)
+    bordroListesi.filter(bo => bo.cariId === cariId).forEach(bo => {
+        let bTarih = bo.tarih || (bo.donem ? `${bo.donem}-28` : '');
+        let netT = parseFloat(bo.netMaas) || 0;
+        if (netT > 0) {
+            maasNet -= netT;
+            tamHareketler.push({
+                id: bo.id, tipKodu: 'bordro', tarih: bTarih,
+                tip: '335 Maaş Tahakkuku',
+                aciklama: `${bo.donem} Dönemi Resmi Maaş Bordrosu Hakedişi (Obračun zarade)`,
+                tutar: -netT,
+                hamTarih: new Date(bTarih).getTime() - 1000 // Aynı gün ödemeden bir satır üstte dursun
+            });
+        }
+    });
+
+    // 3. Kâr Payı (Dividenda) Dağıtım Kararı Tahakkukları (-netTutar)
+    karPayiListesi.filter(kp => kp.cariId === cariId).forEach(kp => {
+        let netKp = parseFloat(kp.netTutar) || 0;
+        if (netKp > 0) {
+            tamHareketler.push({
+                id: kp.id, tipKodu: 'karpayi', tarih: kp.tarih,
+                tip: '331 Temettü Tahakkuku',
+                aciklama: `Kâr Payı Dağıtım Kararı - Net Dividenda (Brüt: ${(kp.brutTutar||0).toFixed(2)} €)`,
+                tutar: -netKp,
+                hamTarih: new Date(kp.tarih).getTime() - 1000
+            });
+        }
+    });
+
+    // 4. Banka & Kasa Hareketleri (Pozajmica ile Maaş Ödemesini Ayırarak Etiketler)
     islemListesi.filter(i => i.cariId === cariId).forEach(i => {
         let dStr = i.tarih ? new Date(i.tarih.seconds * 1000).toISOString().split('T')[0] : '';
-        tamHareketler.push({ id: i.id, tipKodu: 'islem', bankaId: i.bankaId, orijinalTur: i.tur, tarih: dStr, tip: i.tur === 'Tahsilat' ? 'Tahsilat (Giriş)' : 'Ödeme (Çıkış)', 
-            aciklama: i.aciklama || 'Banka/Kasa İşlemi', tutar: i.tur === 'Tahsilat' ? -i.tutar : i.tutar, mutlakTutar: i.tutar, hamTarih: new Date(dStr).getTime() });
+        let tutarYonlu = i.tur === 'Tahsilat' ? -i.tutar : i.tutar;
+        let acikLow = (i.aciklama || '').toLowerCase();
+        let isMaas = (i.islemKategorisi === 'MaasOdeme' || i.bagliBordroId || acikLow.includes('maaş') || acikLow.includes('zarade') || acikLow.includes('bordro'));
+        let isDividenda = (acikLow.includes('dividenda') || acikLow.includes('kâr payı'));
+
+        let tipEtiketi = i.tur === 'Tahsilat' ? 'Tahsilat (Giriş)' : 'Ödeme (Çıkış)';
+        if (cari.grup === 'Ortak' || cari.grup === 'Calisan') {
+            if (isMaas) {
+                tipEtiketi = '335 Maaş Ödemesi';
+                maasNet += tutarYonlu;
+            } else if (isDividenda) {
+                tipEtiketi = '331 Temettü Ödemesi';
+            } else {
+                tipEtiketi = i.tur === 'Tahsilat' ? '331 Pozajmica (Ortak Borç Verdi)' : '331 Pozajmica İadesi (Ortağa Ödendi)';
+                pozajmicaNet += tutarYonlu;
+            }
+        }
+
+        tamHareketler.push({ id: i.id, tipKodu: 'islem', bankaId: i.bankaId, orijinalTur: i.tur, tarih: dStr, tip: tipEtiketi, 
+            aciklama: i.aciklama || 'Banka/Kasa İşlemi', tutar: tutarYonlu, mutlakTutar: i.tutar, hamTarih: new Date(dStr).getTime() });
     });
     tamHareketler.sort((a,b) => a.hamTarih - b.hamTarih); 
 
-    let gercekBakiye = 0;
-    tamHareketler.forEach(t => gercekBakiye += t.tutar);
+    let gercekBakiye = parseFloat(tamHareketler.reduce((acc, t) => acc + (t.tutar || 0), 0).toFixed(2));
     
-    if(!reRender && parseFloat(gercekBakiye.toFixed(2)) !== parseFloat((cari.bakiye || 0).toFixed(2))) {
-        updateDoc(doc(db, "cariler", cariId), { bakiye: gercekBakiye }); cari.bakiye = gercekBakiye;
+    if(!reRender && gercekBakiye !== parseFloat((cari.bakiye || 0).toFixed(2))) {
+        updateDoc(doc(db, "cariler", cariId), { bakiye: gercekBakiye });
+        cari.bakiye = gercekBakiye;
     }
 
+    let ortakAltKirilimHtml = (cari.grup === 'Ortak' || cari.grup === 'Calisan') ? `
+        <div class="row g-2 mb-3">
+            <div class="col-md-6">
+                <div class="p-2.5 px-3 rounded-3 border" style="background:#f5f3ff; border-color:#ddd6fe !important;">
+                    <span class="small fw-bold d-block" style="color:#6d28d9; font-size:0.7rem;">331 ORTAK BORÇ HESABI (POZAJMICA OSNIVAČA)</span>
+                    <div class="d-flex justify-content-between align-items-center mt-1">
+                        <small class="text-muted">${pozajmicaNet < -0.01 ? 'Şirketin Ortağa Kalan Pozajmica Borcu:' : 'Pozajmica Borcu Yok'}</small>
+                        <strong class="fs-6" style="color:#6d28d9;">${Math.abs(pozajmicaNet).toFixed(2)} ${birim}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-2.5 px-3 rounded-3 border" style="background:#f0f9ff; border-color:#bae6fd !important;">
+                    <span class="small fw-bold d-block" style="color:#0369a1; font-size:0.7rem;">335 YÖNETİCİ / PERSONEL MAAŞ HESABI (ZARADE)</span>
+                    <div class="d-flex justify-content-between align-items-center mt-1">
+                        <small class="text-muted">${maasNet < -0.01 ? 'Ödenmemiş Net Maaş Alacağı:' : (maasNet > 0.01 ? 'Fazla Ödenen Maaş / Avans (Bordro Eksik!):' : 'Tüm Bordrolar Ödendi (Mutabık)')}</small>
+                        <strong class="fs-6 ${Math.abs(maasNet) < 0.01 ? 'text-success' : 'text-danger'}">${Math.abs(maasNet).toFixed(2)} ${birim}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    ` : '';
+
     let html = `<div id="yazdirilacak-alan" class="p-4 bg-white shadow-sm rounded border border-light">
-        <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-3">
+        <div class="d-flex justify-content-between align-items-end mb-3 border-bottom pb-3">
             <div class="d-flex align-items-center">
                 <img src="Euro Veritas Consulting.jpg" style="height: 110px; margin-right: 25px; object-fit: contain;" class="d-none d-print-block">
-                <div><h4 class="mb-0 text-dark fw-bold" style="color: #2c3e50;">${cari.unvan}</h4><small class="text-muted">Cari / Maaş Hesap Ekstresi</small></div>
+                <div><h4 class="mb-0 text-dark fw-bold" style="color: #2c3e50;">${cari.unvan}</h4><small class="text-muted">${cari.grup === 'Ortak' ? '331 Ortak Pozajmica & 335 Yönetici Maaş Ekstresi' : 'Cari / Maaş Hesap Ekstresi'}</small></div>
             </div>
-            <div class="text-end"><h6 class="mb-0 text-muted small">Güncel Kapanış Bakiyesi</h6><h4 class="${cari.bakiye >= 0 ? 'text-success' : 'text-danger'} fw-bold mb-0">${Math.abs(cari.bakiye).toFixed(2)} ${birim}</h4></div>
+            <div class="text-end"><h6 class="mb-0 text-muted small">${cari.bakiye < -0.01 ? 'Şirketin Ödeyeceği Toplam Bakiye' : 'Güncel Kapanış Bakiyesi'}</h6><h4 class="${cari.bakiye > 0.01 ? 'text-success' : (cari.bakiye < -0.01 ? 'text-danger' : 'text-dark')} fw-bold mb-0">${Math.abs(cari.bakiye).toFixed(2)} ${birim}</h4></div>
         </div>
+        ${ortakAltKirilimHtml}
         
         <div class="row mb-3 d-print-none bg-light p-2 rounded mx-0">
             <div class="col-md-4"><label class="small text-muted">Başlangıç Tarihi</label><input type="date" id="ex_bas" class="form-control form-control-sm" value="${basTarih}"></div>
@@ -2858,6 +3012,10 @@
                 <button class="btn btn-sm btn-outline-secondary py-0 me-1" onclick="makbuzYazdir('${h.id}', '${cariId}', '${h.bankaId}', '${h.orijinalTur}', ${h.mutlakTutar}, '${h.tarih}', '${encodeURIComponent(h.aciklama)}', 'MNE')" title="Karadağca Makbuz"><i class="fas fa-file-invoice-dollar"></i> MNE</button>
                 <button class="btn btn-sm btn-outline-danger py-0" onclick="islemSil('${h.id}', '${cariId}', '${h.bankaId}', '${h.orijinalTur}', ${h.mutlakTutar})" title="İşlemi sil"><i class="fas fa-trash"></i></button>
             `;
+        } else if(h.tipKodu === 'bordro') {
+            silButon = `<span class="badge bg-info-subtle text-primary border fw-normal">İK Bordrodan yönetin</span>`;
+        } else if(h.tipKodu === 'karpayi') {
+            silButon = `<span class="badge bg-warning-subtle text-dark border fw-normal">İK Temettüden yönetin</span>`;
         } else {
             silButon = `<span class="badge bg-light text-muted fw-normal">Faturadan silin</span>`;
         }
@@ -3166,7 +3324,11 @@
           islemId = islemRef.id;
 
           await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(-netMaas) });
-          await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(netMaas) });
+          await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(netMaas) }); // Ödeme yapıldı (+netMaas)
+      }
+      // Bordro tahakkuku: Çalışan/Direktör maaş hakedişi doğdu (-netMaas). Aynı anda ödendiyse net etki 0 olur, Pozajmica'dan düşmez!
+      if (netMaas > 0) {
+          await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(-netMaas) });
       }
 
       const data = {
@@ -3377,10 +3539,13 @@
               if(b.islemId) {
                   await deleteDoc(doc(db, "hesapHareketleri", b.islemId));
               }
-              // 2. Banka ve Cari Bakiyelerini İade Et
-              if(b.bankaId && b.netMaas > 0 && b.durum === 'Ödendi') {
+              // 2. Banka Ödemesini ve Bordro Tahakkukunu İade Et
+              if(b.bankaId && b.netMaas > 0 && (b.durum === 'Ödendi' || b.bankaId)) {
                   await updateDoc(doc(db, "bankalar", b.bankaId), { bakiye: increment(b.netMaas) });
                   await updateDoc(doc(db, "cariler", b.cariId), { bakiye: increment(-b.netMaas) });
+              }
+              if(b.netMaas > 0) {
+                  await updateDoc(doc(db, "cariler", b.cariId), { bakiye: increment(b.netMaas) });
               }
           }
           // 3. Bordro Belgesini Sil
@@ -3452,7 +3617,7 @@
       });
 
       await updateDoc(doc(db, "bankalar", bankaId), { bakiye: increment(-netTutar) });
-      await updateDoc(doc(db, "cariler", cariId), { bakiye: increment(netTutar) });
+      
 
       const data = {
           cariId: cariId,
@@ -3583,7 +3748,7 @@
               // 2. Banka ve Cari Bakiyelerini İade Et
               if(k.bankaId && k.netTutar > 0) {
                   await updateDoc(doc(db, "bankalar", k.bankaId), { bakiye: increment(k.netTutar) });
-                  await updateDoc(doc(db, "cariler", k.cariId), { bakiye: increment(-k.netTutar) });
+                  
               }
           }
           // 3. Kâr Payı Belgesini Sil
@@ -7576,7 +7741,7 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
                         <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Fatura No</th><th>Tarih</th><th>Tedarikçi Ünvanı</th><th>Açıklama</th><th class="text-end">Matrah</th><th class="text-end">KDV</th><th class="text-end">Toplam</th><th class="text-end pe-2">İşlemler</th></tr></thead><tbody id="alimTabloGövdesi"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="proformalar">
-                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small<th class="text-end">Tutar</th><th class="text-end pe-2">İşlemler</th>"><tr><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama / Dil</th></tr></thead><tbody id="proformaTabloGövdesi"></tbody></table></div>
+                        <div class="table-responsive"><table class="table table-hover align-middle table-sm"><thead class="table-light text-muted small"><tr><th>Tarih</th><th>Müşteri Ünvanı</th><th>Açıklama / Dil</th><th class="text-end">Tutar</th><th class="text-end pe-2">İşlemler</th></tr></thead><tbody id="proformaTabloGövdesi"></tbody></table></div>
                     </div>
                 </div>
 
