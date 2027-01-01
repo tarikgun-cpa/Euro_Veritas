@@ -1544,6 +1544,16 @@
   // Aktif Mali Yıl Hafızası (Varsayılan: İçinde bulunulan yıl - örn. 2027)
   window.aktifMaliYil = localStorage.getItem('ev_aktif_mali_yil') || String(new Date().getFullYear());
 
+  // Seçili mali yıl geçmiş bir yılsa (örn: 2026) yeni işlem tarihini otomatik 2026-12-31 getirir
+  window.varsayilanIslemTarihiGetir = function() {
+      const bugun = new Date().toISOString().split('T')[0];
+      const aYil = localStorage.getItem('ev_aktif_mali_yil') || window.aktifMaliYil;
+      if (aYil && aYil !== 'Tumu' && !bugun.startsWith(aYil)) {
+          return `${aYil}-12-31`;
+      }
+      return bugun;
+  };
+
   window.aktifMaliYilDegistir = function(yeniYil) {
       window.aktifMaliYil = yeniYil;
       localStorage.setItem('ev_aktif_mali_yil', yeniYil);
@@ -1569,24 +1579,44 @@
   window.yilSecicileriGuncelle = function() {
       const yillar = window.maliYillariGetir();
       const yilAnahtari = yillar.join(',');
-      const seciliMaliYil = window.aktifMaliYil || String(new Date().getFullYear());
+      const seciliMaliYil = localStorage.getItem('ev_aktif_mali_yil') || window.aktifMaliYil || String(new Date().getFullYear());
+      window.aktifMaliYil = seciliMaliYil;
 
+      // 1. Sol Menüdeki Global Mali Yıl Kutusu
       const globalSel = document.getElementById('global_mali_yil');
-      if (globalSel && globalSel.dataset.yillar !== yilAnahtari) {
-          globalSel.innerHTML = yillar.map(y => `<option value="${y}" class="text-dark">${y}</option>`).join('') + `<option value="Tumu" class="text-dark">Tümü</option>`;
-          globalSel.value = (seciliMaliYil === 'Tumu' || yillar.includes(parseInt(seciliMaliYil))) ? seciliMaliYil : String(new Date().getFullYear());
-          globalSel.dataset.yillar = yilAnahtari;
+      if (globalSel) {
+          if (globalSel.dataset.yillar !== yilAnahtari) {
+              globalSel.innerHTML = yillar.map(y => `<option value="${y}" class="text-dark">${y}</option>`).join('') + `<option value="Tumu" class="text-dark">Tümü</option>`;
+              globalSel.dataset.yillar = yilAnahtari;
+          }
+          const gecerliGlobal = (seciliMaliYil === 'Tumu' || yillar.includes(parseInt(seciliMaliYil))) ? seciliMaliYil : String(new Date().getFullYear());
+          if (globalSel.value !== gecerliGlobal) globalSel.value = gecerliGlobal;
       }
 
+      // 2. Yönetici Özeti (Dashboard) Yıl Kutusu
       const dashSel = document.getElementById('dash_yil_secici');
-      if (dashSel && dashSel.dataset.yillar !== yilAnahtari) {
+      if (dashSel) {
+          if (dashSel.dataset.yillar !== yilAnahtari) {
+              dashSel.innerHTML = yillar.map(y => `<option value="${y}">${y}</option>`).join('');
+              dashSel.dataset.yillar = yilAnahtari;
+          }
           const hedefYil = seciliMaliYil === 'Tumu' ? String(new Date().getFullYear()) : seciliMaliYil;
-          dashSel.innerHTML = yillar.map(y => `<option value="${y}">${y}</option>`).join('');
-          dashSel.value = yillar.includes(parseInt(hedefYil)) ? hedefYil : String(new Date().getFullYear());
-          dashSel.dataset.yillar = yilAnahtari;
+          const gecerliDash = yillar.includes(parseInt(hedefYil)) ? String(hedefYil) : String(new Date().getFullYear());
+          if (dashSel.value !== gecerliDash) dashSel.value = gecerliDash;
       }
 
-      // Operasyon & Lojistik Kontrol Kulesi bağımsızdır, varsayılan olarak Tüm Yılları ('Tumu') kapsar
+      // 3. Faturalar Sayfası Yıl Kutusu
+      const faturaSel = document.getElementById('fatura_yil_filtre');
+      if (faturaSel) {
+          if (faturaSel.dataset.yillar !== yilAnahtari) {
+              faturaSel.innerHTML = yillar.map(y => `<option value="${y}">${y} Mali Yılı</option>`).join('') + `<option value="Tumu">Tüm Yıllar</option>`;
+              faturaSel.dataset.yillar = yilAnahtari;
+          }
+          const gecerliFatura = (seciliMaliYil === 'Tumu' || yillar.includes(parseInt(seciliMaliYil))) ? seciliMaliYil : String(new Date().getFullYear());
+          if (faturaSel.value !== gecerliFatura) faturaSel.value = gecerliFatura;
+      }
+
+      // 4. Operasyon & Lojistik Kontrol Kulesi (Bağımsızdır, varsayılan 'Tumu' kalır)
       const opSel = document.getElementById('op_filtre_yil');
       if (opSel && opSel.dataset.yillar !== yilAnahtari) {
           const mevcutOpSecim = opSel.value || 'Tumu';
@@ -1893,7 +1923,8 @@
     if(typeof window.yilSecicileriGuncelle === 'function') window.yilSecicileriGuncelle();
 
     const p = window.getSistemParam();
-    let seciliYil = document.getElementById('dash_yil_secici') ? document.getElementById('dash_yil_secici').value : new Date().getFullYear().toString();
+    let hafizaYil = localStorage.getItem('ev_aktif_mali_yil') || window.aktifMaliYil;
+    let seciliYil = (hafizaYil && hafizaYil !== 'Tumu') ? String(hafizaYil) : (document.getElementById('dash_yil_secici') ? document.getElementById('dash_yil_secici').value : new Date().getFullYear().toString());
     let usdKur = parseFloat(document.getElementById('dash_usd_kur') ? document.getElementById('dash_usd_kur').value : p.varsayilanUsdKur) || p.varsayilanUsdKur;
     const fmt = (n) => (parseFloat(n) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
@@ -4301,7 +4332,7 @@ faturaListesi.forEach(f => {
       if (!koruOpBaglantisi) window.bekleyenFaturaOpIdleri = [];
       document.getElementById('yeniFaturaForm').reset(); 
       document.getElementById('f_id').value = '';
-      document.getElementById('f_tarih').value = new Date().toISOString().split('T')[0];
+      document.getElementById('f_tarih').value = window.varsayilanIslemTarihiGetir();
       if(document.getElementById('f_usd_tutar')) document.getElementById('f_usd_tutar').value = '';
       
       const cariSelect = document.getElementById('f_cariId');
@@ -4725,7 +4756,7 @@ faturaListesi.forEach(f => {
   window.islemModalAc = function(mod, bankaId) {
       document.getElementById('islemForm').reset();
       document.getElementById('i_bankaId').value = bankaId;
-      document.getElementById('i_tarih').value = new Date().toISOString().split('T')[0];
+      document.getElementById('i_tarih').value = window.varsayilanIslemTarihiGetir();
 
       const kaynakBanka = bankaListesi.find(b => b.id === bankaId);
       const kaynakBirim = kaynakBanka ? kaynakBanka.paraBirimi : 'EUR';
@@ -7139,7 +7170,8 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
         const mainContent = document.getElementById('main-content');
         
         if(sayfa === 'dashboard') {
-            let mevcutYil = new Date().getFullYear();
+            let takvimYili = new Date().getFullYear();
+            let aktifSeciliYil = (window.aktifMaliYil && window.aktifMaliYil !== 'Tumu') ? parseInt(window.aktifMaliYil) : (parseInt(localStorage.getItem('ev_aktif_mali_yil')) || takvimYili);
             let varsayilanKur = (typeof window.getSistemParam === 'function') ? window.getSistemParam().varsayilanUsdKur : 0.92;
             mainContent.innerHTML = `
                 <!-- ÜST YÖNETİCİ BAŞLIĞI & SADE KONTROL BARI -->
@@ -7157,10 +7189,10 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
                         </div>
                         <div class="d-flex align-items-center bg-white py-1 px-2.5 rounded-3 shadow-sm border">
                             <i class="fas fa-calendar-alt text-primary me-2"></i>
-                            <select class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4 text-dark" id="dash_yil_secici" onchange="dashboardCiz()" style="width: 68px; outline:none; box-shadow:none;">
-                                <option value="${mevcutYil + 1}">${mevcutYil + 1}</option>
-                                <option value="${mevcutYil}" selected>${mevcutYil}</option>
-                                <option value="${mevcutYil - 1}">${mevcutYil - 1}</option>
+                            <select class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4 text-dark" id="dash_yil_secici" onchange="aktifMaliYilDegistir(this.value)" style="width: 68px; outline:none; box-shadow:none;">
+                                <option value="${takvimYili + 1}" ${aktifSeciliYil === takvimYili + 1 ? 'selected' : ''}>${takvimYili + 1}</option>
+                                <option value="${takvimYili}" ${aktifSeciliYil === takvimYili ? 'selected' : ''}>${takvimYili}</option>
+                                <option value="${takvimYili - 1}" ${aktifSeciliYil === takvimYili - 1 ? 'selected' : ''}>${takvimYili - 1}</option>
                             </select>
                         </div>
                         <button class="btn btn-white bg-white border shadow-sm px-2.5 py-1.5 text-secondary" onclick="sayfaYukle('ayarlar')" title="Sistem Ayarları & Dönem Devri">
