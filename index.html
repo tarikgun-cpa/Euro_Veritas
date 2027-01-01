@@ -356,8 +356,19 @@
     <div class="d-flex">
         <!-- Sol Menü -->
         <div class="p-0 sidebar shadow">
-            <div class="p-2 text-center border-bottom border-secondary mb-3" style="background-color: #ffffff;">
+            <div class="p-2 text-center border-bottom border-secondary mb-2" style="background-color: #ffffff;">
                 <img src="Euro Veritas Consulting.jpg" alt="Euro Veritas Logo" style="max-width: 82%; height: auto; border-radius: 8px;">
+            </div>
+            <div class="px-2.5 pb-2 mb-2 border-bottom border-secondary border-opacity-25">
+                <div class="d-flex justify-content-between align-items-center px-2 py-1 rounded" style="background: rgba(255,255,255,0.07);">
+                    <span class="text-white-50 fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing:0.4px;"><i class="fas fa-calendar-check text-warning me-1"></i>Mali Yıl:</span>
+                    <select id="global_mali_yil" class="form-select form-select-sm border-0 bg-transparent text-warning fw-bold p-0 pe-3 text-end shadow-none" style="width: 72px; font-size: 0.8rem; cursor:pointer;" onchange="aktifMaliYilDegistir(this.value)">
+                        <option value="2027" class="text-dark">2027</option>
+                        <option value="2026" class="text-dark">2026</option>
+                        <option value="2025" class="text-dark">2025</option>
+                        <option value="Tumu" class="text-dark">Tümü</option>
+                    </select>
+                </div>
             </div>
             <a href="#" onclick="sayfaYukle('dashboard')"><i class="fas fa-chart-line"></i> Yönetici Özeti</a>
             <a href="#" onclick="sayfaYukle('faturalar')"><i class="fas fa-file-invoice-dollar"></i> Faturalar</a>
@@ -1530,19 +1541,52 @@
       return Array.from(yillar).sort((a, b) => b - a);
   };
 
+  // Aktif Mali Yıl Hafızası (Varsayılan: İçinde bulunulan yıl - örn. 2027)
+  window.aktifMaliYil = localStorage.getItem('ev_aktif_mali_yil') || String(new Date().getFullYear());
+
+  window.aktifMaliYilDegistir = function(yeniYil) {
+      window.aktifMaliYil = yeniYil;
+      localStorage.setItem('ev_aktif_mali_yil', yeniYil);
+
+      const gSel = document.getElementById('global_mali_yil');
+      if (gSel && gSel.value !== yeniYil) gSel.value = yeniYil;
+
+      const dSel = document.getElementById('dash_yil_secici');
+      if (dSel && yeniYil !== 'Tumu' && dSel.value !== yeniYil) dSel.value = yeniYil;
+
+      const fSel = document.getElementById('fatura_yil_filtre');
+      if (fSel && fSel.value !== yeniYil) fSel.value = yeniYil;
+
+      // Açık olan ekranı yeni mali yıla göre anında yenile (Operasyon hariç!)
+      if (document.getElementById('dash_kasa_listesi')) window.dashboardCiz();
+      if (document.getElementById('ihracatTabloGövdesi')) window.faturalariCiz();
+      if (document.getElementById('cariTabloGövdesi')) window.tabloyuCiz();
+      if (document.getElementById('bankaTabloGövdesi')) window.bankalariCiz();
+      if (window._acikCariEkstreId && document.getElementById('ex_bas')) window.cariEkstreAc(window._acikCariEkstreId, false);
+      if (window._acikBankaEkstreId && document.getElementById('ex_banka_bas')) window.bankaEkstreAc(window._acikBankaEkstreId, false);
+  };
+
   window.yilSecicileriGuncelle = function() {
       const yillar = window.maliYillariGetir();
       const yilAnahtari = yillar.join(',');
-      const aktifYil = String(new Date().getFullYear());
+      const seciliMaliYil = window.aktifMaliYil || String(new Date().getFullYear());
+
+      const globalSel = document.getElementById('global_mali_yil');
+      if (globalSel && globalSel.dataset.yillar !== yilAnahtari) {
+          globalSel.innerHTML = yillar.map(y => `<option value="${y}" class="text-dark">${y}</option>`).join('') + `<option value="Tumu" class="text-dark">Tümü</option>`;
+          globalSel.value = (seciliMaliYil === 'Tumu' || yillar.includes(parseInt(seciliMaliYil))) ? seciliMaliYil : String(new Date().getFullYear());
+          globalSel.dataset.yillar = yilAnahtari;
+      }
 
       const dashSel = document.getElementById('dash_yil_secici');
       if (dashSel && dashSel.dataset.yillar !== yilAnahtari) {
-          const mevcutSecim = dashSel.value || aktifYil;
+          const hedefYil = seciliMaliYil === 'Tumu' ? String(new Date().getFullYear()) : seciliMaliYil;
           dashSel.innerHTML = yillar.map(y => `<option value="${y}">${y}</option>`).join('');
-          dashSel.value = yillar.includes(parseInt(mevcutSecim)) ? mevcutSecim : aktifYil;
+          dashSel.value = yillar.includes(parseInt(hedefYil)) ? hedefYil : String(new Date().getFullYear());
           dashSel.dataset.yillar = yilAnahtari;
       }
 
+      // Operasyon & Lojistik Kontrol Kulesi bağımsızdır, varsayılan olarak Tüm Yılları ('Tumu') kapsar
       const opSel = document.getElementById('op_filtre_yil');
       if (opSel && opSel.dataset.yillar !== yilAnahtari) {
           const mevcutOpSecim = opSel.value || 'Tumu';
@@ -2546,8 +2590,10 @@
         else if (bakiyeEur < 0) bolgeOzet[b].borcEur += Math.abs(bakiyeEur);
     });
 
-    faturaListesi.forEach(f => {
-        if(f.durum === 'Iptal') return;
+    const aktifCariYil = window.aktifMaliYil || String(new Date().getFullYear());
+faturaListesi.forEach(f => {
+    if(f.durum === 'Iptal') return;
+    if(aktifCariYil !== 'Tumu' && f.tarih && !f.tarih.startsWith(aktifCariYil)) return;
         let tutarEur = f.paraBirimi === 'USD' ? ((f.toplamTutar || 0) * usdKur) : (f.toplamTutar || 0);
         if (f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') grupOzet['Alici'].ciroEur += tutarEur;
         else if (f.tur === 'Alim') grupOzet['Satici'].giderEur += tutarEur;
@@ -2726,7 +2772,7 @@
             let birim = cari.paraBirimi || 'EUR';
             let sembol = birim === 'USD' ? '$' : '€';
             let hacim = 0;
-            faturaListesi.forEach(f => { if(f.cariId === cari.id && f.durum !== 'Iptal') hacim += (f.toplamTutar || 0); });
+            faturaListesi.forEach(f => { if(f.cariId === cari.id && f.durum !== 'Iptal' && (aktifCariYil === 'Tumu' || (f.tarih && f.tarih.startsWith(aktifCariYil)))) hacim += (f.toplamTutar || 0); });
 
             let durumRozet = bakiye > 0.01
                 ? `<span class="badge bg-success-subtle text-success border border-success-subtle">Alacaklıyız</span>`
@@ -2793,7 +2839,7 @@
 
         let cariSatis = 0, cariAlim = 0, islemSayisi = 0;
         faturaListesi.forEach(f => {
-            if(f.cariId === cari.id && f.durum !== 'Iptal') {
+            if(f.cariId === cari.id && f.durum !== 'Iptal' && (aktifCariYil === 'Tumu' || (f.tarih && f.tarih.startsWith(aktifCariYil)))) {
                 islemSayisi++;
                 if(f.tur === 'Satis' || f.tur === 'Ihracat' || f.tur === 'YerelSatis') cariSatis += (f.toplamTutar || 0);
                 else if(f.tur === 'Alim') cariAlim += (f.toplamTutar || 0);
@@ -2865,11 +2911,14 @@
   };
 
   window.cariEkstreAc = async function(cariId, reRender = false) {
+    window._acikCariEkstreId = cariId;
     const cari = cariListesi.find(c => c.id === cariId);
     let birim = cari.paraBirimi === 'USD' ? '$' : '€';
+    const varsayilanBas = (window.aktifMaliYil && window.aktifMaliYil !== 'Tumu') ? `${window.aktifMaliYil}-01-01` : '';
+    const varsayilanBit = (window.aktifMaliYil && window.aktifMaliYil !== 'Tumu') ? `${window.aktifMaliYil}-12-31` : '';
     
-    let basTarih = reRender && document.getElementById('ex_bas') ? document.getElementById('ex_bas').value : '';
-    let bitTarih = reRender && document.getElementById('ex_bit') ? document.getElementById('ex_bit').value : '';
+    let basTarih = reRender && document.getElementById('ex_bas') ? document.getElementById('ex_bas').value : varsayilanBas;
+    let bitTarih = reRender && document.getElementById('ex_bit') ? document.getElementById('ex_bit').value : varsayilanBit;
 
     let tamHareketler = [];
     let pozajmicaNet = 0;
@@ -3036,7 +3085,12 @@
         html += `<tr><td class="small">${h.tarih}</td><td class="small text-muted">${h.tip}</td><td class="small">${h.aciklama}</td><td class="text-end fw-medium text-dark">${borcStr}</td><td class="text-end fw-medium text-dark">${alacakStr}</td><td class="text-end fw-bold ${bakiyeRenk}">${Math.abs(yuruyenBakiye).toFixed(2)} ${birim}</td><td class="d-print-none text-center">${silButon}</td></tr>`;
     });
 
-    if(gosterilenKayit === 0) { html += `<tr><td colspan="7" class="text-center text-muted py-3">Bu tarih aralığında hareket bulunamadı.</td></tr>`; } 
+    if(basTarih && !devirBasildi && Math.abs(devirBakiye) >= 0.01) {
+        gosterilenKayit++;
+        let dRenk = devirBakiye >= 0 ? 'text-success' : 'text-danger';
+        html += `<tr class="table-warning bg-opacity-25"><td class="small fw-bold">${basTarih.split('-').reverse().join('.')}</td><td class="small fw-bold text-dark">Devir (Početno stanje)</td><td class="small text-muted">Önceki mali dönemden (${parseInt(basTarih)-1}) devreden açılış bakiyesi</td><td class="text-end fw-semibold">${devirBakiye > 0 ? devirBakiye.toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-semibold">${devirBakiye < 0 ? Math.abs(devirBakiye).toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-bold ${dRenk}">${Math.abs(devirBakiye).toFixed(2)} ${birim}</td><td class="d-print-none text-center">-</td></tr>`;
+    }
+    if(gosterilenKayit === 0) { html += `<tr><td colspan="7" class="text-center text-muted py-3">Seçili mali dönemde (${basTarih ? basTarih.substring(0,4) : 'Tümü'}) devir veya cari hareket bulunmuyor.</td></tr>`; }
     html += `<tr class="border-top border-dark border-2" style="background-color: #f4f6f9;"><td colspan="3" class="text-end fw-bold small text-muted">DÖNEM TOPLAMI:</td><td class="text-end fw-bold text-dark">${toplamBorc.toFixed(2)} ${birim}</td><td class="text-end fw-bold text-dark">${toplamAlacak.toFixed(2)} ${birim}</td><td></td><td class="d-print-none"></td></tr>`;
     html += `</tbody></table></div></div>`;
     html += `<div class="mt-3"><button class="btn btn-secondary shadow-sm" onclick="window.print()"><i class="fas fa-print"></i> Yazdır</button> <button class="btn btn-outline-danger ms-2" onclick="sayfaYukle('${cari.grup==='Calisan'||cari.grup==='Ortak'?'ik':'cariler'}')">Kapat</button></div>`;
@@ -3924,9 +3978,12 @@
       if (!iTbody || !yTbody || !aTbody) return; 
       iTbody.innerHTML = ""; yTbody.innerHTML = ""; aTbody.innerHTML = "";
       
+      window.yilSecicileriGuncelle();
+      const aktifYilFiltre = document.getElementById('fatura_yil_filtre')?.value || window.aktifMaliYil || String(new Date().getFullYear());
       const fmt2 = (n) => (parseFloat(n) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
       faturaListesi.forEach(fatura => {
+          if (aktifYilFiltre !== 'Tumu' && fatura.tarih && !fatura.tarih.startsWith(aktifYilFiltre)) return;
           let sembol = fatura.paraBirimi === 'USD' ? '$' : '€';
           let fNoTemiz = String(fatura.faturaNo || '').replace(/^#+/, '').trim();
           let tarihFmt = fatura.tarih ? fatura.tarih.split('-').reverse().join('.') : '-';
@@ -3960,6 +4017,7 @@
       if (pTbody) {
           pTbody.innerHTML = "";
           proformaListesi.forEach(p => {
+              if (aktifYilFiltre !== 'Tumu' && p.tarih && !p.tarih.startsWith(aktifYilFiltre)) return;
               let sembol = p.paraBirimi === 'USD' ? '$' : '€';
               let tarihFmt = p.tarih ? p.tarih.split('-').reverse().join('.') : '-';
               let islemButonlari = `
@@ -4449,12 +4507,15 @@
   };
 
   window.bankaEkstreAc = async function(bankaId, reRender = false) {
+      window._acikBankaEkstreId = bankaId;
       const banka = bankaListesi.find(b => b.id === bankaId);
       if (!banka) return;
       let birim = banka.paraBirimi === 'USD' ? '$' : '€';
+      const varsayilanBasB = (window.aktifMaliYil && window.aktifMaliYil !== 'Tumu') ? `${window.aktifMaliYil}-01-01` : '';
+      const varsayilanBitB = (window.aktifMaliYil && window.aktifMaliYil !== 'Tumu') ? `${window.aktifMaliYil}-12-31` : '';
       
-      let basTarih = reRender && document.getElementById('ex_banka_bas') ? document.getElementById('ex_banka_bas').value : '';
-      let bitTarih = reRender && document.getElementById('ex_banka_bit') ? document.getElementById('ex_banka_bit').value : '';
+      let basTarih = reRender && document.getElementById('ex_banka_bas') ? document.getElementById('ex_banka_bas').value : varsayilanBasB;
+      let bitTarih = reRender && document.getElementById('ex_banka_bit') ? document.getElementById('ex_banka_bit').value : varsayilanBitB;
 
       let tamHareketler = islemListesi.filter(i => i.bankaId === bankaId).map(i => {
           let dStr = i.tarih ? new Date(i.tarih.seconds * 1000).toISOString().split('T')[0] : '';
@@ -4539,8 +4600,12 @@
               html += `<tr><td class="small text-nowrap">${d}</td><td class="small text-muted text-nowrap">${sifraRozet}${h.tur === 'Tahsilat' ? 'Giriş' : 'Çıkış'}</td><td class="small">${muhatapHtml}</td><td class="small text-secondary">${h.aciklama || '-'}</td><td class="text-end fw-semibold text-success text-nowrap">${girisStr}</td><td class="text-end fw-semibold text-danger text-nowrap">${cikisStr}</td><td class="text-end fw-bold text-dark text-nowrap">${yuruyenBakiye.toFixed(2)} ${birim}</td><td class="d-print-none text-center">${silButon}</td></tr>`;
           });
 
+          if(basTarih && !devirBankaBasildi && Math.abs(devirBanka) >= 0.01) {
+              filtrelenenKayitSayisi++;
+              html += `<tr class="table-warning bg-opacity-25"><td class="small fw-bold">${basTarih.split('-').reverse().join('.')}</td><td class="small fw-bold text-dark">Devir</td><td class="small text-muted">Početno stanje (${parseInt(basTarih)-1} Kapanış)</td><td class="small text-muted">Önceki mali yıldan devreden açılış bakiyesi</td><td class="text-end fw-semibold text-success">${devirBanka > 0 ? devirBanka.toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-semibold text-danger">${devirBanka < 0 ? Math.abs(devirBanka).toFixed(2) + ' ' + birim : '-'}</td><td class="text-end fw-bold text-primary">${devirBanka.toFixed(2)} ${birim}</td><td class="d-print-none text-center">-</td></tr>`;
+          }
           if(filtrelenenKayitSayisi === 0) {
-              html += `<tr><td colspan="8" class="text-center text-muted py-3">Bu tarih aralığında işlem bulunamadı.</td></tr>`;
+              html += `<tr><td colspan="8" class="text-center text-muted py-3">Seçili mali yılda (${basTarih ? basTarih.substring(0,4) : 'Tümü'}) henüz işlem bulunmuyor.</td></tr>`;
           } else {
               html += `<tr class="table-light border-top border-dark border-2"><td colspan="4" class="text-end fw-bold small text-muted">DÖNEM TOPLAMI:</td><td class="text-end fw-bold text-success">+${toplamGiris.toFixed(2)} ${birim}</td><td class="text-end fw-bold text-danger">-${toplamCikis.toFixed(2)} ${birim}</td><td colspan="2"></td></tr>`;
           }
@@ -7735,10 +7800,20 @@ Gereksiz yuvarlak laflar etme; net rakamlar, Karadağca orijinal hukuki terimler
 
         else if(sayfa === 'faturalar') {
             mainContent.innerHTML = `
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h2>Faturalar</h2>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                     <div>
-                        <button class="btn btn-outline-info shadow-sm me-2" onclick="proformaAc()"><i class="fas fa-file-alt"></i> Yeni Proforma (Taslak)</button>
+                        <h2 class="mb-0">Faturalar</h2>
+                        <small class="text-muted">Seçili mali döneme ait kesilen ve alınan faturalar (Geçmiş yıllar arşivde korunur)</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center bg-white py-1 px-2.5 rounded-3 shadow-sm border">
+                            <i class="fas fa-calendar-alt text-primary me-2"></i>
+                            <select id="fatura_yil_filtre" class="form-select form-select-sm border-0 bg-transparent fw-bold p-0 pe-4 text-dark shadow-none" onchange="aktifMaliYilDegistir(this.value)">
+                                ${window.maliYillariGetir().map(y => `<option value="${y}" ${String(y) === String(window.aktifMaliYil) ? 'selected' : ''}>${y} Mali Yılı</option>`).join('')}
+                                <option value="Tumu" ${window.aktifMaliYil === 'Tumu' ? 'selected' : ''}>Tüm Yıllar</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-outline-info shadow-sm" onclick="proformaAc()"><i class="fas fa-file-alt"></i> Yeni Proforma</button>
                         <button class="btn btn-primary shadow-sm" onclick="faturaModalAc()"><i class="fas fa-plus"></i> Yeni Fatura İşle</button>
                     </div>
                 </div>
